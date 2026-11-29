@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyWebhookSignature, deductOrderStock } from "@/lib/razorpay";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { sendOrderConfirmationEmails } from "@/lib/email";
+import { triggerCreatorOrderAttribution } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
   try {
@@ -80,6 +81,10 @@ export async function POST(req: NextRequest) {
 
       // Atomically decrement stock
       await deductOrderStock(order.id);
+
+      // Attribute confirmed sale to creator using visitor_token stored in Razorpay notes
+      const visitorToken = typeof notes?.visitor_token === "string" ? notes.visitor_token : undefined;
+      await triggerCreatorOrderAttribution(order.id, visitorToken);
 
       // Trigger Order Confirmation Email (in case frontend didn't trigger it)
       try {

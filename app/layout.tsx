@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import localFont from "next/font/local";
 import Navbar from "@/components/Common/Navbar";
 import "./globals.css";
@@ -18,6 +19,7 @@ import { getServerUserAddresses } from "@/lib/serverAddress";
 import Script from "next/script";
 import FloatingWhatsApp from "@/components/Common/FloatingWhatsApp";
 import FcmNotificationHandler from "@/components/Common/FcmNotificationHandler";
+import { ReferralTracker } from "@/components/Common/ReferralTracker";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -271,6 +273,9 @@ export default async function RootLayout({
                   <FcmNotificationHandler />
                   <OrderConfirmed />
                   <FloatingWhatsApp />
+                  <Suspense fallback={null}>
+                    <ReferralTracker />
+                  </Suspense>
                 </CartProvider>
               </WishlistProvider>
             </UserAddressProvider>

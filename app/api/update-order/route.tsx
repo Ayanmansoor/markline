@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { verifyPaymentSignature, deductOrderStock } from "@/lib/razorpay";
+import { triggerCreatorOrderAttribution } from "@/lib/referrals";
 
 interface ApiOrderProps {
   SavedOrders: any;
@@ -111,6 +112,9 @@ export async function POST(req: NextRequest) {
 
     // 4. Atomically deduct inventory stock
     await deductOrderStock(targetOrderId);
+
+    // 5. Attribute confirmed sale to creator (non-blocking on failure)
+    await triggerCreatorOrderAttribution(targetOrderId);
 
     return NextResponse.json({ success: true, updated: data }, { status: 200 });
   } catch (error) {

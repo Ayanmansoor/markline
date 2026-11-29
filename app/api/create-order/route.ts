@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { razorpay } from "@/lib/razorpay";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 
@@ -55,6 +56,17 @@ export async function POST(req: NextRequest) {
       }
       console.warn("POST /api/create-order called without orderId. Client-supplied amount used:", amount);
       finalAmountInPaise = Math.round(Number(amount));
+    }
+
+    // Attach referral visitor token to Razorpay notes so async webhooks can attribute PAID orders
+    try {
+      const cookieStore = await cookies();
+      const visitorToken = cookieStore.get("mkl_ref_visitor")?.value;
+      if (visitorToken) {
+        notes.visitor_token = visitorToken;
+      }
+    } catch {
+      // Ignore if cookies() is unavailable
     }
 
     const options = {

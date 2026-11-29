@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { verifyPaymentSignature, deductOrderStock } from "@/lib/razorpay";
+import { triggerCreatorOrderAttribution } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -82,6 +83,9 @@ export async function POST(req: NextRequest) {
 
             // Deduct stock for this order
             await deductOrderStock(orderId);
+
+            // Attribute confirmed sale to creator (non-blocking on failure)
+            await triggerCreatorOrderAttribution(orderId);
 
             return updateRes;
         });
