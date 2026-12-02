@@ -8,9 +8,8 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu";
-import { getAllCollections } from "@/Supabase/SupabaseApi";
+import { useCollections } from "@/Contexts/Collections.context";
 import { CollectionCardProps, NewProductProps } from "@/types/interfaces";
-import { useQuery } from "react-query";
 import MiniCollectionCard from "../Home/MiniCellectionCard";
 import { ChevronRight } from "lucide-react";
 import { safeJsonParse } from "@/lib/utils";
@@ -49,17 +48,11 @@ function CummonMegaManu({ children, urlProps }: CommonMegaManuProps) {
   const [selectProducts, setProducts] = useState<NewProductProps>();
 
   const {
-    data: collections = { data: [] },
+    collections: rawCollections,
     isLoading: collectionLoading,
     isError: collectionError,
-  } = useQuery<{ data: CollectionCardProps[] }>({
-    queryKey: ["megamanucollections"],
-    queryFn: () => getAllCollections("ALL"),
-    staleTime: Infinity,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
+  } = useCollections();
+  const collections = { data: (rawCollections || []) as CollectionCardProps[] };
 
   return (
     <NavigationMenu >

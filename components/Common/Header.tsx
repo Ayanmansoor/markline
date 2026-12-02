@@ -1,36 +1,17 @@
 'use client'
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import Link from 'next/link'
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 import 'swiper/css/scrollbar';
 import { Autoplay } from 'swiper/modules';
-import { useQuery } from 'react-query';
-import { getAllHeader } from '@/Supabase/SupabaseApi';
 export interface HeaderProps {
   initialData?: any[];
 }
 
 const Header: React.FC<HeaderProps> = ({ initialData }) => {
-
-    const [color, setColor] = useState()
-
-
-
-    const { data: header = initialData || [], isLoading: isHeaderLoading, isError: isHeaderError } = useQuery<any>({
-        queryKey: ["header"],
-        queryFn: getAllHeader,
-        initialData: initialData,
-        staleTime: Infinity,
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-    });
-
-    useEffect(() => {
-        setColor(header?.[0]?.color)
-        // console.log(header, "this is hearder", header?.[0]?.color)
-
-    }, [header])
+    const header = initialData || [];
+    const color = header?.[0]?.color;
 
     return (
         <section className={`w-full center justify-center items-center py-1 px-3`}

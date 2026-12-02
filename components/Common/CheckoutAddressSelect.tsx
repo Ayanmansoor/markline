@@ -13,6 +13,8 @@ import SendMail from "@/lib/SendMailHelper";
 import { toast } from "sonner";
 import { useCartContext } from "@/Contexts/Cart.context";
 import { useAuth } from "@/Contexts/Auth.context";
+import { useConfiguration } from "@/Contexts/Configuration.context";
+import { PaymentMethodOption } from "./PaymentMethodSelector";
 
 
 function CheckoutAddressSelect({
@@ -21,7 +23,8 @@ function CheckoutAddressSelect({
     userAddress,
     appliedCoupon,
     currentUser,
-    closeDialog
+    closeDialog,
+    initialPaymentMethod = "Razorpay",
 }: {
     cartItems: newCartItem[],
     setConfirm: any,
@@ -34,14 +37,21 @@ function CheckoutAddressSelect({
     } | null;
     currentUser?: userinterfce | null;
     closeDialog?: () => void;
+    initialPaymentMethod?: PaymentMethodOption;
 }) {
     const { user: authUser } = useAuth();
+    const { configuration, discounts } = useConfiguration();
     const [selectedAddress, setSelectedAddress] = useState<AddressProps | null>(null);
     const [currentuser, setUser] = useState<userinterfce | null>(currentUser || (authUser as any) || null);
     const { clearCart } = useCartContext();
     const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>(initialPaymentMethod);
     const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
     const [confirmedDetails, setConfirmedDetails] = useState<any>(null);
+
+    useEffect(() => {
+        setPaymentMethod(initialPaymentMethod);
+    }, [initialPaymentMethod]);
 
     const { executeRecaptcha } = useGoogleReCaptcha();
 
@@ -60,13 +70,13 @@ function CheckoutAddressSelect({
         }
     }, [userAddress]);
 
-    const { totalAmount, subtotalAmount, totalDiscountAmount, cartWithPrices } = useMemo(() => {
+    const { totalAmount, subtotalAmount, totalDiscountAmount, onlineDiscountAmount, shippingAmount, taxAmount, cartWithPrices } = useMemo(() => {
         const pricingCoupon = appliedCoupon ? {
             discount_value: appliedCoupon.discountAmount,
             discount_type: 'FLAT'
         } : null;
 
-        const totals = calculateOrderTotals(cartItems, pricingCoupon);
+        const totals = calculateOrderTotals(cartItems, pricingCoupon, configuration, paymentMethod, discounts);
 
         const processed = cartItems.map(item => {
             const variant = item.variant;
@@ -87,9 +97,12 @@ function CheckoutAddressSelect({
             totalAmount: totals.grandTotal,
             subtotalAmount: totals.subtotal,
             totalDiscountAmount: totals.productDiscount,
+            onlineDiscountAmount: totals.onlinePaymentDiscount,
+            shippingAmount: totals.shipping,
+            taxAmount: totals.tax,
             cartWithPrices: processed
         };
-    }, [cartItems, appliedCoupon]);
+    }, [cartItems, appliedCoupon, configuration, paymentMethod, discounts]);
 
     const saveBeforePayment = async () => {
         try {
@@ -109,10 +122,11 @@ function CheckoutAddressSelect({
                 user_id: currentuser?.id,
                 address_id: selectedAddress.id,
                 subtotal: subtotalAmount,
-                discount_amount: totalDiscountAmount + (appliedCoupon ? appliedCoupon.discountAmount : 0),
-                shipping_charge: 0,
-                tax_amount: 0,
+                discount_amount: totalDiscountAmount + (appliedCoupon ? appliedCoupon.discountAmount : 0) + onlineDiscountAmount,
+                shipping_charge: shippingAmount,
+                tax_amount: taxAmount,
                 grand_total: totalAmount,
+                payment_method: paymentMethod,
                 payment_status: 'PENDING',
                 fulfillment_status: 'Pending',
                 coupon_code: appliedCoupon ? appliedCoupon.code : null,
@@ -137,6 +151,22 @@ function CheckoutAddressSelect({
                 products: itemsList,
                 recaptchaToken: token,
             });
+
+            if (paymentMethod === "COD") {
+                setIsSubmittingOrder(false);
+                closeDialog?.();
+                await UpdateLocalstorageForOrder();
+                toast.success("Cash on Delivery order placed successfully!");
+                setConfirmedDetails({
+                    orderId: data.data?.id,
+                    totalAmount: totalAmount,
+                    address: selectedAddress,
+                });
+                setIsConfirmedModalOpen(true);
+                await SendMail({ data: [data.data], user: currentuser, address: selectedAddress });
+                clearCart();
+                return;
+            }
 
             await initiateRazorpayPayment(data.data);
         } catch (error: any) {
@@ -316,10 +346,10 @@ function CheckoutAddressSelect({
                             {isSubmittingOrder ? (
                                 <>
                                     <Loader2 className="w-4 h-4 animate-spin" />
-                                    <span>Payment Processing...</span>
+                                    <span>{paymentMethod === "COD" ? "Placing Order..." : "Payment Processing..."}</span>
                                 </>
                             ) : (
-                                `Pay ₹${totalAmount}`
+                                paymentMethod === "COD" ? `Place COD Order (₹${totalAmount})` : `Pay ₹${totalAmount}`
                             )}
                         </Button>
                     </div>

@@ -18,7 +18,10 @@ import axios from 'axios';
 import LoadRazorpay from '@/utils/loadrazorpay';
 import BuyProduct from './BuyProduct';
 import { toast } from 'sonner';
-import { RotateCcw, Shield, Truck, ExternalLink, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { RotateCcw, Shield, Truck, ExternalLink, CheckCircle2, AlertCircle, Loader2, BadgeCheck, IndianRupee, Lock, ShieldCheck, Info } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useConfiguration } from '@/Contexts/Configuration.context';
+import { ConfettiBurst } from '../Common/ConfettiBurst';
 import { HiMiniMinusSmall } from 'react-icons/hi2';
 import CustomReview from '../Common/CustomReview';
 import { SizeChartModal } from '../Common/SizeChartModal';
@@ -26,7 +29,7 @@ import WhatsAppButton from '../Common/WhatsAppButton';
 import ProductReviews from './ProductReviews';
 
 import { usePathname } from 'next/navigation';
-import { calculateVariantPrice } from '@/lib/pricing';
+import { calculateVariantPrice, calculateShippingAndTax, getProductCardOnlineDiscount, getBestOnlinePaymentDiscount } from '@/lib/pricing';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
 interface productsCart {
     colors: {
@@ -51,11 +54,16 @@ const allSizes = [
     { size: "41", unit: "EU" },
 
 ];
-function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutProps) {
+function ProductAbout({ product, variant, onVariantChange, initialReviews }: ProductMainAboutProps & { initialReviews?: any[] }) {
     const { addToCart, isInCart, updateQuantity, getCartProduct } = useCartContext();
     const { isProductInWishlist } = useWishlists();
+    const { configuration, discounts } = useConfiguration();
+    const onlineOffer = useMemo(() => getProductCardOnlineDiscount(discounts), [discounts]);
     const pathname = usePathname();
     /* ---------- local state ------------- */
+    const [priceInfoOpen, setPriceInfoOpen] = useState(false);
+    const [confettiTrigger, setConfettiTrigger] = useState(0);
+    const prevFreeDeliveryRef = useRef<boolean | null>(null);
     const [parsedImages, setParsedImages] = useState<Images[]>([]);
     const [parsedSizes, setParsedSizes] = useState<Sizes[]>([]);
     const [selectedColor, setSelectedColor] = useState<Colors | null>(null);
@@ -148,6 +156,40 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
     const priceDetails = useMemo(() => {
         return calculateVariantPrice(variant || {}, variant?.discounts);
     }, [variant]);
+
+    const itemSubtotal = priceDetails.finalPrice * qty;
+    const onlineDiscountPreview = useMemo(
+        () => getBestOnlinePaymentDiscount(discounts, itemSubtotal, 'ONLINE', qty),
+        [discounts, itemSubtotal, qty]
+    );
+    const {
+        shipping: shippingCharge,
+        tax: taxAmount,
+        grandTotal: payableTotal,
+        taxEnabled,
+        taxRate,
+        shippingEnabled,
+        freeDeliveryEnabled,
+        freeDeliveryMinAmount,
+    } = useMemo(
+        () => calculateShippingAndTax(itemSubtotal, configuration),
+        [itemSubtotal, configuration]
+    );
+
+    const isFreeDeliveryUnlocked = Boolean(
+        shippingEnabled && freeDeliveryEnabled && shippingCharge === 0 && itemSubtotal > 0
+    );
+
+    useEffect(() => {
+        if (prevFreeDeliveryRef.current === null) {
+            prevFreeDeliveryRef.current = isFreeDeliveryUnlocked;
+            return;
+        }
+        if (!prevFreeDeliveryRef.current && isFreeDeliveryUnlocked) {
+            setConfettiTrigger((c) => c + 1);
+        }
+        prevFreeDeliveryRef.current = isFreeDeliveryUnlocked;
+    }, [isFreeDeliveryUnlocked]);
 
     /* ---------- all unique colours from every variant --------- */
     // const allColors = useMemo(() => {
@@ -439,6 +481,7 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
     };
     return (
         <>
+            <ConfettiBurst triggerKey={confettiTrigger} />
             <div className=' flex items-start gap-2 md:gap-3  h-fit relative md:sticky md:top-14  flex-col w-full md:w-[35%] py-5 md:pl-5  lg:pl-10 '>
 
                 <div className='flex items-start justify-between flex-col border-b border-gray-200 pb-2  w-full relative '>
@@ -448,17 +491,77 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                     </div>
 
                     <div className='flex flex-col gap-1.5 w-full relative py-2 md:py-3'>
-                        {/* Final Price and combined saving badge */}
-                        <div className='flex items-baseline gap-2.5 flex-wrap'>
+                        {/* Final Price, info dialog trigger & combined saving badge */}
+                        <div className='flex items-center gap-2.5 flex-wrap'>
                             <span className='text-3xl lg:text-4xl font-extrabold text-black tracking-tight'>
                                 ₹ {priceDetails.finalPrice.toLocaleString('en-IN')}
                             </span>
+                            <button
+                                type='button'
+                                onClick={() => setPriceInfoOpen(true)}
+                                aria-label='View price, tax and shipping breakdown'
+                                title='View price, tax & shipping breakdown'
+                                className='inline-flex items-center justify-center w-6 h-6 rounded-full border border-gray-300 bg-gray-50 text-gray-600 hover:bg-black hover:text-white hover:border-black transition-colors cursor-pointer'
+                            >
+                                <Info className='w-3.5 h-3.5' />
+                            </button>
                             {priceDetails.totalSavingsPercent > 0 && (
                                 <span className='text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full uppercase tracking-wider'>
                                     Save {priceDetails.totalSavingsPercent.toFixed(0)}%
                                 </span>
                             )}
                         </div>
+
+                        {/* Price Breakdown Dialog */}
+                        <Dialog open={priceInfoOpen} onOpenChange={setPriceInfoOpen}>
+                            <DialogContent className='sm:max-w-[400px] bg-white'>
+                                <DialogHeader>
+                                    <DialogTitle>Price Breakdown</DialogTitle>
+                                    <DialogDescription>
+                                        Exact payable summary for {qty} {qty === 1 ? 'item' : 'items'}.
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <div className='space-y-2.5 text-sm pt-2'>
+                                    <div className='flex justify-between text-gray-600'>
+                                        <span>Item Price ({qty} &times; ₹{priceDetails.finalPrice.toLocaleString('en-IN')})</span>
+                                        <span className='font-semibold text-gray-900'>₹{itemSubtotal.toLocaleString('en-IN')}</span>
+                                    </div>
+                                    {taxEnabled && taxAmount > 0 && (
+                                        <div className='flex justify-between text-gray-600'>
+                                            <span>Tax ({taxRate}% GST)</span>
+                                            <span className='font-semibold text-gray-900'>+₹{taxAmount.toLocaleString('en-IN')}</span>
+                                        </div>
+                                    )}
+                                    {shippingEnabled && (
+                                        <div className='flex justify-between text-gray-600'>
+                                            <span>Shipping Fee</span>
+                                            {shippingCharge === 0 ? (
+                                                <span className='font-bold text-emerald-600'>FREE</span>
+                                            ) : (
+                                                <span className='font-semibold text-gray-900'>+₹{shippingCharge.toLocaleString('en-IN')}</span>
+                                            )}
+                                        </div>
+                                    )}
+                                    <div className='border-t pt-2.5 flex justify-between text-base font-bold text-gray-900'>
+                                        <span>Total Payable (COD)</span>
+                                        <span>₹{payableTotal.toLocaleString('en-IN')}</span>
+                                    </div>
+                                    {onlineDiscountPreview.amount > 0 && (
+                                        <div className='flex justify-between text-xs font-semibold text-[#006663] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2'>
+                                            <span>Pay Online ({onlineDiscountPreview.percent}% extra off)</span>
+                                            <span>
+                                                ₹{calculateShippingAndTax(Math.max(0, itemSubtotal - onlineDiscountPreview.amount), configuration).grandTotal.toLocaleString('en-IN')}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {shippingEnabled && freeDeliveryEnabled && shippingCharge > 0 && freeDeliveryMinAmount > itemSubtotal && (
+                                        <div className='mt-2 rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-amber-900'>
+                                            Add <strong>₹{Math.ceil(freeDeliveryMinAmount - itemSubtotal).toLocaleString('en-IN')}</strong> more to unlock <strong>FREE delivery</strong> and save ₹{shippingCharge}!
+                                        </div>
+                                    )}
+                                </div>
+                            </DialogContent>
+                        </Dialog>
 
                         {/* MRP and Retail Price details */}
                         <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-gray-500 mt-1'>
@@ -485,6 +588,33 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                             <p className='text-xs font-bold text-green-600 mt-0.5'>
                                 Total Savings: ₹ {priceDetails.totalSavings.toLocaleString('en-IN')} on MRP
                             </p>
+                        )}
+
+                        {shippingEnabled && freeDeliveryEnabled && shippingCharge > 0 && freeDeliveryMinAmount > itemSubtotal && (
+                            <div className='mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950'>
+                                <div className='flex items-center gap-2'>
+                                    <Truck className='w-4 h-4 text-amber-600 shrink-0' />
+                                    <span>
+                                        Add <strong className='font-extrabold text-amber-700'>₹{Math.ceil(freeDeliveryMinAmount - itemSubtotal).toLocaleString('en-IN')}</strong> more for <strong className='font-extrabold text-emerald-700'>FREE delivery</strong> (save ₹{shippingCharge})
+                                    </span>
+                                </div>
+                                {qty < 5 && (
+                                    <button
+                                        type='button'
+                                        onClick={increaseQuantity}
+                                        className='shrink-0 px-2.5 py-1 rounded-md bg-black text-white text-[11px] font-bold hover:bg-zinc-800 transition-colors cursor-pointer'
+                                    >
+                                        +1 Qty
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
+                        {shippingEnabled && freeDeliveryEnabled && shippingCharge === 0 && (
+                            <div className='mt-2 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs font-semibold text-emerald-800 w-fit'>
+                                <CheckCircle2 className='w-3.5 h-3.5 text-emerald-600 shrink-0' />
+                                <span>Eligible for FREE Delivery</span>
+                            </div>
                         )}
                     </div>
                 </div>
@@ -609,61 +739,92 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
 
 
 
-                <div className='w-full fixed bottom-0 px-4 flex-wrap sm:px-0 bg-white sm:bg-transparent py-4 sm:py-0 z-30 grid grid-cols-[1fr_1fr] md:grid-cols-1 lg:grid-cols-2 gap-3 right-0 items-center sm:relative'>
-                    {
-                        (variant?.id && selectedColor?.name && selectedSize?.size) &&
-                            isInCart({ variantId: variant.id, colorName: selectedColor.name, size: selectedSize.size }) ?
-                            <div className='flex items-center gap-4 border border-gray-300 py-2 px-2 w-full justify-between rounded-lg bg-gray-50/50 backdrop-blur-sm transition-all duration-300'>
-                                <button
-                                    className='p-2 hover:bg-white rounded-md transition-colors shadow-sm active:scale-95'
-                                    onClick={decreaseQuantity}
-                                >
-                                    <HiMiniMinusSmall className='text-2xl text-primary' />
-                                </button>
-                                <span className='text-xl font-bold text-primary tabular-nums'>{qty}</span>
-                                <button
-                                    className='p-2 hover:bg-white rounded-md transition-colors shadow-sm active:scale-95'
-                                    onClick={increaseQuantity}
-                                >
-                                    <BsPlus className='text-2xl text-primary' />
-                                </button>
-                            </div>
-                            :
+                <div className='w-full fixed bottom-0 left-0 right-0 px-4 bg-white sm:bg-transparent py-3 sm:py-0 z-30 flex flex-col gap-2.5 sm:relative sm:px-0'>
+                    {/* Row 1: Quantity Stepper + Add to Cart */}
+                    <div className='flex items-center gap-2.5 w-full'>
+                        <div className='flex items-center justify-between border border-[#006663] rounded-xl h-12 px-2 w-[112px] sm:w-[126px] shrink-0 bg-white'>
                             <button
-                                className='w-full text-xs font-black capitalize tracking-[0.2em] bg-white text-black py-4 border-2 border-black hover:bg-black hover:text-white transition-all duration-300 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.05)] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed'
-                                disabled={!selectedColor || !selectedSize}
-                                onClick={handleAddToCart}
+                                type='button'
+                                aria-label='Decrease quantity'
+                                className='p-1.5 text-[#006663] hover:bg-[#006663]/10 rounded-lg transition-colors active:scale-95 disabled:opacity-40'
+                                onClick={decreaseQuantity}
+                                disabled={qty <= 1}
                             >
-                                Add to Cart
+                                <HiMiniMinusSmall className='text-lg' />
                             </button>
-                    }
+                            <span className='text-sm sm:text-base font-bold text-gray-900 tabular-nums'>{qty}</span>
+                            <button
+                                type='button'
+                                aria-label='Increase quantity'
+                                className='p-1.5 text-[#006663] hover:bg-[#006663]/10 rounded-lg transition-colors active:scale-95 disabled:opacity-40'
+                                onClick={increaseQuantity}
+                                disabled={qty >= 5}
+                            >
+                                <BsPlus className='text-lg' />
+                            </button>
+                        </div>
 
+                        <button
+                            type='button'
+                            className='flex-1 h-12 rounded-xl border border-[#006663] bg-white text-[#006663] text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-[#006663]/5 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed'
+                            disabled={!selectedColor || !selectedSize}
+                            onClick={handleAddToCart}
+                        >
+                            {(variant?.id && selectedColor?.name && selectedSize?.size &&
+                                isInCart({ variantId: variant.id, colorName: selectedColor.name, size: selectedSize.size }))
+                                ? "Added to Cart"
+                                : "Add to Cart"}
+                        </button>
+                    </div>
+
+                    {/* Row 2: Full-Width Buy Now with UPI Logos */}
                     <BuyDailog
                         product={{ ...product, selectedColor: selectedColor, selectedSize: selectedSize, quantity: qty }}
                         selectedVariant={variant}
                     >
                         <button
+                            type='button'
                             disabled={!(selectedColor?.name && selectedSize?.size)}
-                            className='w-full min-w-[140px] bg-black group relative overflow-hidden rounded-xl py-[19px] transition-all duration-500 hover:shadow-[0_20px_40px_rgba(0,0,0,0.2)] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed'
+                            className='w-full h-12 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
                         >
-                            {/* Animated Shimmer Overlay */}
-                            <div className='absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 group-hover:translate-x-full' />
-
-                            {/* Subtle Golden Accent Border */}
-                            <div className='absolute inset-0 rounded-xl border border-white/5 transition-colors group-hover:border-yellow-500/30' />
-
-                            <div className='relative flex bg-gold-500 items-center justify-center gap-3'>
-                                <span className='text-xs font-black uppercase tracking-[0.3em] text-white'>
-                                    Buy Now
-                                </span>
-                                <div className='h-[1px] w-5 bg-yellow-500/80 transition-all duration-300 group-hover:w-8 group-hover:bg-yellow-500' />
-                            </div>
+                            <span>
+                                {onlineDiscountPreview.percent > 0
+                                    ? `Buy Now & Get Extra ${onlineDiscountPreview.percent}% Off`
+                                    : onlineOffer?.discount_persent
+                                        ? `Buy Now & Get Extra ${onlineOffer.discount_persent}% Off`
+                                        : 'Buy Now'}
+                            </span>
+                            <span className='flex items-center -space-x-1.5 shrink-0'>
+                                <img
+                                    src='/phone-pay.jpg'
+                                    alt='PhonePe'
+                                    className='w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white'
+                                />
+                                <img
+                                    src='/google-pay.webp'
+                                    alt='Google Pay'
+                                    className='w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white'
+                                />
+                                <img
+                                    src='/pytm.png'
+                                    alt='Paytm'
+                                    className='w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white'
+                                />
+                            </span>
                         </button>
                     </BuyDailog>
 
-                    {/* <div className="hidden sm:block lg:col-span-2 mt-2">
-                        <WhatsAppButton product={product} variant={variant} />
-                    </div> */}
+                    {/* Payment Modes & Razorpay Trust Strip */}
+                    <div className='relative w-full bg-[#eef2ff] rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] sm:text-xs'>
+                        <span className='absolute -top-1.5 left-6 w-3 h-3 bg-[#eef2ff] rotate-45' />
+                        <span className='font-semibold text-gray-800 relative z-10'>
+                            All payment modes and COD available
+                        </span>
+                        <span className='text-[11px] text-gray-500 flex items-center gap-1 shrink-0 relative z-10'>
+                            <span>Secured by</span>
+                            <span className='font-extrabold italic text-[#1e3a8a] tracking-tight'>Razorpay</span>
+                        </span>
+                    </div>
                 </div>
 
                 {/* Marketplace Availability (Amazon & Flipkart) */}
@@ -731,19 +892,17 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                     </div>
                 )}
 
-                {/* DELIVERY OPTIONS / Pincode Servicability Check */}
-                <div className='w-full flex flex-col gap-2 py-4 border-y border-gray-200 my-2'>
-                    <div className='flex items-center gap-2'>
-                        <h3 className='text-sm md:text-base font-bold text-gray-900 tracking-wide uppercase flex items-center gap-2'>
-                            Delivery Options <Truck size={20} className='text-gray-800' />
-                        </h3>
-                    </div>
+                {/* Check Delivery Date / Pincode Serviceability */}
+                <div className='w-full flex flex-col gap-3 py-4 border-b border-gray-200'>
+                    <h3 className='text-sm sm:text-base font-medium text-gray-900'>
+                        Check Delivery Date
+                    </h3>
 
-                    <div className='relative flex items-center border border-gray-300 rounded-lg overflow-hidden max-w-xs focus-within:border-black transition-all bg-white shadow-xs mt-1'>
+                    <div className='flex items-center w-full border border-gray-300 rounded-xl overflow-hidden bg-white focus-within:border-[#006663] transition-all'>
                         <input
                             type='text'
                             maxLength={6}
-                            placeholder='Enter pincode'
+                            placeholder='Enter your pincode'
                             value={pincode}
                             onChange={(e) => {
                                 const val = e.target.value.replace(/\D/g, '');
@@ -756,7 +915,7 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                                     handleCheckPincode();
                                 }
                             }}
-                            className='w-full py-2 px-3.5 text-sm font-semibold text-gray-900 focus:outline-none placeholder:text-gray-400 placeholder:font-normal'
+                            className='w-full py-2.5 px-3.5 text-sm text-gray-900 focus:outline-none placeholder:text-gray-400'
                         />
                         <button
                             type='button'
@@ -769,10 +928,10 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                                 }
                             }}
                             disabled={isCheckingPincode || (!pincodeResult && pincode.length !== 6)}
-                            className='px-4 py-2 text-xs font-bold uppercase tracking-wider text-rose-500 hover:text-rose-600 transition-colors disabled:opacity-40 disabled:hover:text-rose-500 shrink-0 flex items-center gap-1 cursor-pointer'
+                            className='px-5 py-2.5 bg-[#006663] hover:bg-[#00524f] text-white text-sm font-semibold transition-colors disabled:opacity-50 shrink-0 flex items-center gap-1.5 cursor-pointer'
                         >
                             {isCheckingPincode ? (
-                                <Loader2 size={14} className='animate-spin' />
+                                <Loader2 size={15} className='animate-spin' />
                             ) : pincodeResult?.checked ? (
                                 'Change'
                             ) : (
@@ -781,14 +940,8 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                         </button>
                     </div>
 
-                    {!pincodeResult && (
-                        <p className='text-xs text-gray-500 font-medium leading-normal mt-0.5'>
-                            Please enter PIN code to check delivery time &amp; Pay on Delivery Availability
-                        </p>
-                    )}
-
                     {pincodeResult && pincodeResult.valid && (
-                        <div className='flex flex-col gap-2 mt-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-gray-700'>
+                        <div className='flex flex-col gap-1.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-gray-700'>
                             <div className='flex items-center gap-2 text-emerald-800 font-bold'>
                                 <CheckCircle2 size={16} className='text-emerald-600 shrink-0' />
                                 <span>Serviceable at {pincodeResult.city ? `${pincodeResult.city}, ${pincodeResult.state}` : `PIN ${pincode}`}</span>
@@ -797,60 +950,60 @@ function ProductAbout({ product, variant, onVariantChange }: ProductMainAboutPro
                                 <Truck size={14} className='text-gray-500 shrink-0' />
                                 <span>Expected Delivery by <strong className='text-gray-900'>{pincodeResult.estimatedDate}</strong></span>
                             </div>
-
                         </div>
                     )}
 
                     {pincodeResult && !pincodeResult.valid && (
-                        <div className='flex items-center gap-2 mt-1.5 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-semibold'>
+                        <div className='flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-semibold'>
                             <AlertCircle size={16} className='shrink-0' />
                             <span>Invalid PIN code or location not serviceable. Please check again.</span>
                         </div>
                     )}
+
+                    {/* Trust & Dispatch Highlights */}
+                    <div className='flex flex-col gap-3.5 pt-3'>
+                        <div className='flex items-start gap-3'>
+                            <BadgeCheck className='w-5 h-5 text-gray-800 shrink-0 mt-0.5' strokeWidth={1.75} />
+                            <div>
+                                <p className='text-xs sm:text-sm font-bold text-gray-900'>100% Originals</p>
+                                <p className='text-xs text-gray-500'>Only original branded products</p>
+                            </div>
+                        </div>
+
+                        <div className='flex items-start gap-3'>
+                            <IndianRupee className='w-5 h-5 text-gray-800 shrink-0 mt-0.5' strokeWidth={1.75} />
+                            <div>
+                                <p className='text-xs sm:text-sm font-bold text-gray-900'>Cash on delivery</p>
+                                <p className='text-xs text-gray-500'>Pay with cash or UPI at your doorstep</p>
+                            </div>
+                        </div>
+
+                        <div className='flex items-start gap-3'>
+                            <Lock className='w-5 h-5 text-gray-800 shrink-0 mt-0.5' strokeWidth={1.75} />
+                            <div>
+                                <p className='text-xs sm:text-sm font-bold text-gray-900'>Secure Checkout</p>
+                                <p className='text-xs text-gray-500'>100% Safe &amp; Secure</p>
+                            </div>
+                        </div>
+
+                        <div className='flex items-start gap-3'>
+                            <ShieldCheck className='w-5 h-5 text-gray-800 shrink-0 mt-0.5' strokeWidth={1.75} />
+                            <div>
+                                <p className='text-xs sm:text-sm font-bold text-gray-900'>100% Warranty</p>
+                                <p className='text-xs text-gray-500'>Manufacturing defects fully covered for the first 3 months</p>
+                            </div>
+                        </div>
+
+                        <div className='flex items-start gap-3 pt-1 border-t border-gray-100'>
+                            <Truck className='w-5 h-5 text-gray-800 shrink-0 mt-0.5' strokeWidth={1.75} />
+                            <p className='text-xs sm:text-sm font-medium text-gray-700'>
+                                Estd. Dispatch 7 working days
+                            </p>
+                        </div>
+                    </div>
                 </div>
 
-
-                <div className='w-full relative flex items-start flex-col  justify-between'>
-                    <p className='  text-sm md:text-base font-medium text-fontPrimary  mt-3 mb-3'>
-                        Estd. Dispatch 7 working days
-                    </p>
-
-                    <img src="/checkout-image.png" alt="checkout image" height={400} width={400} className="w-full realtive h-auto " />
-                </div>
-
-
-
-
-                {/* BENIFITS */}
-                {/* <ul className='w-full relative h-auto flex items-start gap-2 flex-col py-4 '>
-
-                    <li className=' text-white bg-primary px-3 py-1 w-full  flex items-start text-xs sm:text-sm lg:text-base font-medium'>
-                       Free delevery to all Orders
-                    </li>
-
-                    <li className='flex items-center w-full relative gap-1 text-xs sm:text-sm'><CiDiscount1 className='text-[20px]' />
-                        Save 5% on all Online Payments under ₹10,000/-
-                    </li>
-                    <li className='flex items-start w-full relative gap-1 text-xs sm:text-sm'><CiDeliveryTruck className='text-[30px]' />
-                        Delivery: Orders are typically delivered within 3-7 business days across India.
-                    </li>
-                </ul> */}
-                <div className="flex flex-col items-start justify-start  gap-4 py-6 border-t w-full  border-gray-200">
-                    <div className="text-center  flex items-center justify-start gap-4">
-                        <Truck className=" text-[20px] md:text-[25px] mx-auto mb-2 text-gray-500" />
-                        <p className=" text-xs sm:text-sm font-semibold sm:font-medium   text-primary">Free Shipping</p>
-                    </div>
-                    <div className="text-center  flex items-center justify-start gap-4">
-                        <Shield className=" text-[20px] md:text-[25px] mx-auto mb-2 text-gray-500" />
-                        <p className=" text-xs sm:text-sm font-semibold sm:font-medium    text-primary">Premium Quality</p>
-                    </div>
-                    <div className="text-center  flex items-center justify-start gap-4">
-                        <RotateCcw className=" text-[20px] md:text-[25px] mx-auto mb-2 text-gray-500" />
-                        <p className=" text-xs sm:text-sm font-semibold sm:font-medium   text-primary">7-Day Returns</p>
-                    </div>
-                </div>
-
-                <ProductReviews productId={product.id} productName={product.name} />
+                <ProductReviews productId={product.id} productName={product.name} initialReviews={initialReviews} />
 
 
 

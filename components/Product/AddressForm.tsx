@@ -20,6 +20,7 @@ import {
 import { NewAddressFromProps, OrderProps } from '@/types/interfaces'
 import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder'
 import { toast } from 'sonner'
+import { PaymentMethodSelector, PaymentMethodOption } from '../Common/PaymentMethodSelector'
 
 const addressFromSchema = z.object({
     name: z.string().min(2, "Full name is required"),
@@ -39,6 +40,7 @@ type FormInputs = z.infer<typeof addressFromSchema>;
 function AddressForm({ product, setConfirm, setOrderID, variant }: NewAddressFromProps) {
     const { executeRecaptcha } = useGoogleReCaptcha()
     const [isOrderSub, setOrderSub] = useState<boolean>(false)
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>("Razorpay")
     const [loadingPincode, setLoadingPincode] = useState(false)
 
     const {
@@ -112,12 +114,22 @@ function AddressForm({ product, setConfirm, setOrderID, variant }: NewAddressFro
                 color: product.selectedColor,
                 size: product.selectedSize,
                 product_key: product.id,
+                payment_method: paymentMethod,
             }
 
             const response = await axios.post('/api/place-my-order', {
                 orderdata: orders,
                 recaptchaToken
             })
+
+            if (paymentMethod === "COD") {
+                setOrderSub(false)
+                await UpdateLocalstorageForOrder()
+                toast.success("Cash on Delivery order placed successfully!")
+                setConfirm && setConfirm("password")
+                return
+            }
+
             await onSubmit(response.data.data)
         } catch (error) {
             toast.error("Order initialization failed");
@@ -311,7 +323,8 @@ function AddressForm({ product, setConfirm, setOrderID, variant }: NewAddressFro
                     {errors.full_address && <p className="text-red-500 text-[10px] font-bold ml-1">{errors.full_address.message}</p>}
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-4">
+                    <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} />
                     <button 
                         type="submit"
                         disabled={isOrderSub}
@@ -320,12 +333,12 @@ function AddressForm({ product, setConfirm, setOrderID, variant }: NewAddressFro
                         {isOrderSub ? (
                             <>
                                 <Loader2 size={18} className="animate-spin" />
-                                <span>PROCESSING...</span>
+                                <span>{paymentMethod === "COD" ? "PLACING ORDER..." : "PROCESSING..."}</span>
                             </>
                         ) : (
                             <>
                                 <CreditCard size={18} />
-                                <span>PROCEED TO PAYMENT</span>
+                                <span>{paymentMethod === "COD" ? "PLACE COD ORDER" : "PROCEED TO PAYMENT"}</span>
                             </>
                         )}
                     </button>

@@ -9,11 +9,46 @@ export interface PricingResult {
   totalSavingsPercent: number;
 }
 
+export interface PricingConfiguration {
+  shipping_enabled?: boolean;
+  free_delivery_enabled?: boolean;
+  free_delivery_min_amount?: number;
+  shipping_charge?: number;
+  shipping_charge_mode?: string;
+  tax_enabled?: boolean;
+  tax_rate?: number;
+  prices_include_tax?: boolean;
+}
+
+export interface DiscountRecord {
+  discount_id?: string | number;
+  name?: string;
+  discount_persent?: number;
+  discount_start?: string;
+  discount_end?: string;
+  starts_at?: string;
+  expires_at?: string;
+  usage?: number;
+  inPercent?: boolean;
+  code?: string;
+  purchase_amount?: number;
+  quantity?: number;
+  isMinimumRequirement?: boolean;
+  user?: string;
+  limit_per_customer?: number;
+  discount_type?: 'COUPON' | 'ONLINE_PAYMENT' | 'PROMOTIONAL' | string;
+  show_on_product_card?: boolean;
+  payment_method?: string;
+  is_active?: boolean;
+}
+
 export interface OrderTotals {
   totalMrp: number;
   subtotal: number;
   productDiscount: number;
   couponDiscount: number;
+  onlinePaymentDiscount: number;
+  onlinePaymentDiscountPercent: number;
   shipping: number;
   tax: number;
   grandTotal: number;
@@ -24,6 +59,7 @@ export interface OrderTotals {
  */
 export function isPromoActive(discount: any): boolean {
   if (!discount) return false;
+  if (discount.is_active === false) return false;
   const now = new Date();
   
   // Format dates: handle discount_start/discount_end or starts_at/expires_at
@@ -55,9 +91,11 @@ export function calculateVariantPrice(variant: any, discount: any): PricingResul
   const baseDiscountPercent = mrp > 0 ? (baseDiscount / mrp) * 100 : 0;
 
   // Additional Promotional Discount (applied on top of the retail price)
+  // COUPON and ONLINE_PAYMENT discounts are applied at cart/checkout, not baked into product retail price.
   let promoDiscount = 0;
   const promo = discount || v.discounts || v.discount;
-  if (promo && isPromoActive(promo)) {
+  const promoType = String(promo?.discount_type || '').toUpperCase();
+  if (promo && promoType !== 'COUPON' && promoType !== 'ONLINE_PAYMENT' && isPromoActive(promo)) {
     const inPercent = promo.inPercent !== undefined ? promo.inPercent : (promo.discount_type === 'PERCENTAGE' || promo.discount_type === 'PERCENT');
     const discountVal = Number(promo.discount_persent || promo.discount_value || promo.discountAmount || 0);
 
@@ -88,17 +126,143 @@ export function calculateVariantPrice(variant: any, discount: any): PricingResul
 }
 
 /**
+ * Calculates tax and shipping charges from store configuration.
+ * Tax is applied on netSubtotal (after product & coupon discounts), then shipping is added.
+ */
+export function calculateShippingAndTax(
+  netSubtotal: number,
+  config?: PricingConfiguration | null
+): {
+  shipping: number;
+  tax: number;
+  grandTotal: number;
+  taxEnabled: boolean;
+  taxRate: number;
+  shippingEnabled: boolean;
+  freeDeliveryEnabled: boolean;
+  freeDeliveryMinAmount: number;
+} {
+  const safeNet = Math.max(0, netSubtotal);
+
+  const taxEnabled = config ? Boolean(config.tax_enabled) : false;
+  const taxRate = taxEnabled ? Math.max(0, Number(config?.tax_rate || 0)) : 0;
+  const tax = taxEnabled && taxRate > 0 ? Math.round(safeNet * (taxRate / 100)) : 0;
+
+  const shippingEnabled = config ? Boolean(config.shipping_enabled) : false;
+  const freeDeliveryEnabled = config ? Boolean(config.free_delivery_enabled) : false;
+  const freeDeliveryMinAmount = Number(config?.free_delivery_min_amount || 0);
+  const configuredShipping = Number(config?.shipping_charge || 0);
+
+  let shipping = 0;
+  if (shippingEnabled && safeNet > 0) {
+    if (freeDeliveryEnabled && safeNet >= freeDeliveryMinAmount) {
+      shipping = 0;
+    } else {
+      shipping = Math.max(0, configuredShipping);
+    }
+  }
+
+  const grandTotal = Math.max(0, Math.round(safeNet + tax + shipping));
+
+  return {
+    shipping,
+    tax,
+    grandTotal,
+    taxEnabled,
+    taxRate,
+    shippingEnabled,
+    freeDeliveryEnabled,
+    freeDeliveryMinAmount,
+  };
+}
+
+/**
+ * Returns the best active ONLINE_PAYMENT discount eligible for product card / detail display.
+ */
+export function getProductCardOnlineDiscount(
+  discounts: DiscountRecord[] = []
+): DiscountRecord | null {
+  if (!Array.isArray(discounts)) return null;
+  const eligible = discounts.filter((d) => {
+    if (!isPromoActive(d)) return false;
+    if (String(d.discount_type || '').toUpperCase() !== 'ONLINE_PAYMENT') return false;
+    if (d.show_on_product_card !== true) return false;
+    const pm = String(d.payment_method || 'ONLINE').toUpperCase();
+    return pm === 'ONLINE' || pm === 'RAZORPAY' || pm === 'ALL';
+  });
+  if (eligible.length === 0) return null;
+  return eligible.sort((a, b) => Number(b.discount_persent || 0) - Number(a.discount_persent || 0))[0];
+}
+
+/**
+ * Calculates the automatic ONLINE_PAYMENT discount when paying online (never for COD).
+ * Applied on netAfterCoupon (after product & coupon discounts, before tax & shipping).
+ */
+export function getBestOnlinePaymentDiscount(
+  discounts: DiscountRecord[] = [],
+  netAfterCoupon: number,
+  paymentMethod?: string | null,
+  totalQuantity: number = 1
+): { discount: DiscountRecord | null; amount: number; percent: number } {
+  const safeNet = Math.max(0, netAfterCoupon);
+  const method = String(paymentMethod || '').toUpperCase();
+  if (safeNet <= 0 || !method || method === 'COD' || method === 'CASH') {
+    return { discount: null, amount: 0, percent: 0 };
+  }
+
+  let bestDiscount: DiscountRecord | null = null;
+  let bestAmount = 0;
+  let bestPercent = 0;
+
+  for (const d of discounts || []) {
+    if (!isPromoActive(d)) continue;
+    if (String(d.discount_type || '').toUpperCase() !== 'ONLINE_PAYMENT') continue;
+
+    const pm = String(d.payment_method || 'ONLINE').toUpperCase();
+    if (pm !== 'ONLINE' && pm !== 'RAZORPAY' && pm !== 'ALL') continue;
+
+    if (d.isMinimumRequirement) {
+      if (d.purchase_amount && safeNet < Number(d.purchase_amount)) continue;
+      if (d.quantity && totalQuantity < Number(d.quantity)) continue;
+    }
+
+    const val = Number(d.discount_persent || 0);
+    if (val <= 0) continue;
+
+    const isPercent = d.inPercent !== false;
+    const rawAmount = isPercent ? safeNet * (val / 100) : val;
+    const cappedAmount = Math.min(safeNet, Math.round(rawAmount));
+
+    if (cappedAmount > bestAmount) {
+      bestAmount = cappedAmount;
+      bestDiscount = d;
+      bestPercent = isPercent ? val : 0;
+    }
+  }
+
+  return { discount: bestDiscount, amount: bestAmount, percent: bestPercent };
+}
+
+/**
  * Calculates the overall order totals based on items in the cart and any applied coupons.
  */
-export function calculateOrderTotals(cartItems: any[], appliedCoupon: any | null): OrderTotals {
+export function calculateOrderTotals(
+  cartItems: any[],
+  appliedCoupon: any | null,
+  config?: PricingConfiguration | null,
+  paymentMethod?: string | null,
+  activeDiscounts: DiscountRecord[] = []
+): OrderTotals {
   let totalMrp = 0;
   let subtotal = 0;
   let productDiscount = 0;
+  let totalQty = 0;
 
-  const processedItems = (cartItems || []).map(item => {
+  (cartItems || []).map(item => {
     const variant = item?.variant || item;
     const discount = variant?.discounts || variant?.discount || item?.discounts || item?.discount;
     const qty = Number(item?.quantity || 1);
+    totalQty += qty;
 
     const priceDetails = calculateVariantPrice(variant, discount);
 
@@ -133,15 +297,20 @@ export function calculateOrderTotals(cartItems: any[], appliedCoupon: any | null
     couponDiscount = Math.min(couponDiscount, subtotal);
   }
 
-  const shipping = 0; // Standard free shipping
-  const tax = 0; // Taxes included in retail price
-  const grandTotal = Math.max(0, subtotal - couponDiscount);
+  const netAfterCoupon = Math.max(0, subtotal - couponDiscount);
+  const { amount: onlinePaymentDiscount, percent: onlinePaymentDiscountPercent } =
+    getBestOnlinePaymentDiscount(activeDiscounts, netAfterCoupon, paymentMethod, totalQty);
+
+  const netAfterDiscounts = Math.max(0, netAfterCoupon - onlinePaymentDiscount);
+  const { shipping, tax, grandTotal } = calculateShippingAndTax(netAfterDiscounts, config);
 
   return {
     totalMrp,
     subtotal, // This is order subtotal (sum of unit final prices before coupon)
     productDiscount,
     couponDiscount,
+    onlinePaymentDiscount,
+    onlinePaymentDiscountPercent,
     shipping,
     tax,
     grandTotal

@@ -16,10 +16,17 @@ const CollectionsContext = createContext<CollectionsContextType>({
   isError: false,
 });
 
-export const CollectionsProvider = ({ children }: { children: ReactNode }) => {
+export const CollectionsProvider = ({
+  children,
+  initialCollections,
+}: {
+  children: ReactNode;
+  initialCollections?: any[];
+}) => {
   const { data: collections = [], isLoading, isError } = useQuery<any>({
     queryKey: ['global_collections', 'ALL'],
     queryFn: () => getAllCollectionsBaseOnType('ALL'),
+    initialData: initialCollections && initialCollections.length > 0 ? initialCollections : undefined,
     staleTime: Infinity,
     refetchOnMount: false,
     refetchOnWindowFocus: false,

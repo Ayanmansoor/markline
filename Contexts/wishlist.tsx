@@ -1,9 +1,10 @@
 'use client';
 import { whishlishtProps } from '@/types/interfaces';
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useRef } from 'react';
 import { toast } from 'sonner';
 import { mysupabase } from '@/Supabase/SupabaseConfig';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
+import { useAuth } from './Auth.context';
 
 interface IsProductInterface {
   productId: string | number;
@@ -62,9 +63,11 @@ function wishlistItemToRow(item: whishlishtProps, uid: string) {
 }
 
 function WishlistProvider({ children }: { children: React.ReactNode }) {
+  const { user, loading: isAuthLoading } = useAuth();
   const [wishlist, setWishlist] = useState<whishlishtProps[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
+  const prevUserIdRef = useRef<string | null>(null);
 
   // --- Supabase Helpers ---
 
@@ -89,56 +92,59 @@ function WishlistProvider({ children }: { children: React.ReactNode }) {
       const guestItems: whishlishtProps[] = safeJsonParse(stored, []) || [];
       if (!guestItems.length) return;
 
-      for (const item of guestItems) {
-        await mysupabase
-          .from('wishlist')
-          .upsert(wishlistItemToRow(item, uid), {
-            onConflict: 'user_id,product_id',
-          });
-      }
+      await mysupabase
+        .from('wishlist')
+        .upsert(
+          guestItems.map((item) => wishlistItemToRow(item, uid)),
+          { onConflict: 'user_id,product_id' }
+        );
       localStorage.removeItem('wishlist');
     } catch (err) {
       console.error('Error migrating guest wishlist:', err);
     }
   }
 
-  // --- Auth Listener & Init ---
+  // --- Auth Sync via AuthProvider (avoids duplicate getSession calls) ---
 
   useEffect(() => {
-    mysupabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        setUserId(session.user.id);
-        const items = await fetchWishlistFromSupabase(session.user.id);
-        setWishlist(items);
-      } else {
-        // Guest: load from localStorage
-        try {
-          const saved = localStorage.getItem('wishlist');
-          if (saved) setWishlist(safeJsonParse(saved, []) || []);
-        } catch {
-          // ignore malformed data
-        }
-      }
-      setIsInitialized(true);
-    });
+    if (isAuthLoading) return;
+    let cancelled = false;
 
-    const { data: { subscription } } = mysupabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (event === 'SIGNED_IN' && session?.user) {
-          setUserId(session.user.id);
-          await migrateGuestWishlistToSupabase(session.user.id);
-          const items = await fetchWishlistFromSupabase(session.user.id);
+    async function syncWishlistForUser() {
+      const nextUid = user?.id ?? null;
+      const prevUid = prevUserIdRef.current;
+      prevUserIdRef.current = nextUid;
+
+      if (nextUid) {
+        setUserId(nextUid);
+        if (isInitialized && !prevUid) {
+          await migrateGuestWishlistToSupabase(nextUid);
+        }
+        const items = await fetchWishlistFromSupabase(nextUid);
+        if (!cancelled) {
           setWishlist(items);
-        } else if (event === 'SIGNED_OUT') {
-          setUserId(null);
+          setIsInitialized(true);
+        }
+      } else {
+        setUserId(null);
+        if (prevUid) {
           setWishlist([]);
           localStorage.removeItem('wishlist');
+        } else {
+          try {
+            const saved = localStorage.getItem('wishlist');
+            if (saved && !cancelled) setWishlist(safeJsonParse(saved, []) || []);
+          } catch {
+            // ignore malformed data
+          }
         }
+        if (!cancelled) setIsInitialized(true);
       }
-    );
+    }
 
-    return () => subscription.unsubscribe();
-  }, []);
+    syncWishlistForUser();
+    return () => { cancelled = true; };
+  }, [user?.id, isAuthLoading]);
 
   // Guest localStorage sync
   useEffect(() => {

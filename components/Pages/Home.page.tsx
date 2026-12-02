@@ -42,11 +42,12 @@ import { getCloudflareImageUrl, safeJsonParse } from "@/lib/utils";
 
 interface HomePageProps {
   initialBanners?: any;
+  initialPromotionalBanners?: any[];
   initialCollections?: any;
   initialGroupOfProducts?: any;
 }
 
-function HomePage({ initialBanners, initialCollections, initialGroupOfProducts }: HomePageProps) {
+function HomePage({ initialBanners, initialPromotionalBanners, initialCollections, initialGroupOfProducts }: HomePageProps) {
   const [selected, setSelected] = useState("women");
 
   const handleSelect = (option: string) => {
@@ -66,7 +67,9 @@ function HomePage({ initialBanners, initialCollections, initialGroupOfProducts }
   const { data: promotionalBanners = [] } = useQuery<any>({
     queryKey: ["promotionalCollectionBanners"],
     queryFn: getPromotionalCollectionBanners,
+    initialData: initialPromotionalBanners,
     staleTime: 1000 * 60 * 60 * 24 * 2, // 2 days
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
@@ -311,7 +314,7 @@ function HomePage({ initialBanners, initialCollections, initialGroupOfProducts }
 
   return (
     <>
-      <OfferPopupDialog />
+      <OfferPopupDialog banners={activeHomeBanners} />
       <section className="w-full relative gap-2 items-center px-3 md:px-5 lg:px-10 py-3 h-auto flex lg:hidden border-b border-gray-300">
         <Swiper
           slidesPerView="auto"

@@ -16,7 +16,7 @@ const WHATSAPP_MESSAGE = encodeURIComponent(
     "Hi! 🎉 I saw your amazing offer on Markline. I'd love to know more and place an order!"
 );
 
-const OfferPopupDialog = () => {
+const OfferPopupDialog = ({ banners: initialBanners }: { banners?: any[] }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [mobileBanners, setMobileBanners] = useState<any[]>([]);
 
@@ -35,7 +35,9 @@ const OfferPopupDialog = () => {
 
         const initPopup = async () => {
             try {
-                const banners = await getAllBanner();
+                const banners = initialBanners && initialBanners.length > 0
+                    ? initialBanners
+                    : await getAllBanner();
 
                 const filtered = Array.isArray(banners)
                     ? banners.filter(

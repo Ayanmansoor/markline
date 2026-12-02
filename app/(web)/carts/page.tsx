@@ -1,6 +1,6 @@
 import React from 'react';
 import Cartpage from '@/components/Pages/Cartpage';
-import { getAllProductsWithVariants } from '@/Supabase/SupabaseApi';
+import { getSuggestedProducts } from '@/Supabase/SupabaseApi';
 import { NewProductProps } from '@/types/interfaces';
 
 export const metadata = {
@@ -27,8 +27,7 @@ export default async function Page() {
   let suggestedProducts: NewProductProps[] = [];
 
   try {
-    const res = await getAllProductsWithVariants();
-    suggestedProducts = (res?.data || []).slice(0, 10);
+    suggestedProducts = await getSuggestedProducts(10);
   } catch (err) {
     console.error("Error prefetching cart recommendations on server:", err);
   }

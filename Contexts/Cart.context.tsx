@@ -4,6 +4,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   ReactNode,
 } from 'react';
@@ -11,6 +12,7 @@ import { toast } from 'sonner';
 import { mysupabase } from '@/Supabase/SupabaseConfig';
 import axios from 'axios';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
+import { useAuth } from './Auth.context';
 
 // --- Interfaces ---
 
@@ -152,9 +154,11 @@ function cartItemToRow(item: newCartItem, uid: string) {
 // --- Provider ---
 
 export const CartProvider = ({ children }: { children: ReactNode }) => {
+  const { user, loading: isAuthLoading } = useAuth();
   const [cart, setCart] = useState<newCartItem[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
+  const prevUserIdRef = useRef<string | null>(null);
 
   // ─── Supabase helpers (background sync) ───────────────────────────────────
 
@@ -181,12 +185,13 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
 
       const migrated = guestItems.map(migrateOldCartItem).filter(Boolean) as newCartItem[];
 
-      for (const item of migrated) {
+      if (migrated.length > 0) {
         await mysupabase
           .from('cart')
-          .upsert(cartItemToRow(item, uid), {
-            onConflict: 'user_id,variant_id,selected_color_name,selected_size',
-          });
+          .upsert(
+            migrated.map((item) => cartItemToRow(item, uid)),
+            { onConflict: 'user_id,variant_id,selected_color_name,selected_size' }
+          );
       }
       localStorage.removeItem('cart');
     } catch (err) {
@@ -194,46 +199,51 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     }
   }
 
-  // ─── Auth init ─────────────────────────────────────────────────────────────
+  // ─── Auth sync via AuthProvider (avoids duplicate getSession calls) ────────
 
   useEffect(() => {
-    mysupabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        setUserId(session.user.id);
-        const items = await fetchCartFromSupabase(session.user.id);
-        setCart(items);
-      } else {
-        try {
-          const stored = localStorage.getItem('cart');
-          if (stored) {
-            const parsed = safeJsonParse(stored, []);
-            const migrated = Array.isArray(parsed)
-              ? parsed.map(migrateOldCartItem).filter(Boolean) as newCartItem[]
-              : [];
-            setCart(migrated);
-          }
-        } catch { /* ignore */ }
-      }
-      setIsInitialized(true);
-    });
+    if (isAuthLoading) return;
+    let cancelled = false;
 
-    const { data: { subscription } } = mysupabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (event === 'SIGNED_IN' && session?.user) {
-          setUserId(session.user.id);
-          await migrateGuestCartToSupabase(session.user.id);
-          const items = await fetchCartFromSupabase(session.user.id);
+    async function syncCartForUser() {
+      const nextUid = user?.id ?? null;
+      const prevUid = prevUserIdRef.current;
+      prevUserIdRef.current = nextUid;
+
+      if (nextUid) {
+        setUserId(nextUid);
+        if (isInitialized && !prevUid) {
+          await migrateGuestCartToSupabase(nextUid);
+        }
+        const items = await fetchCartFromSupabase(nextUid);
+        if (!cancelled) {
           setCart(items);
-        } else if (event === 'SIGNED_OUT') {
-          setUserId(null);
+          setIsInitialized(true);
+        }
+      } else {
+        setUserId(null);
+        if (prevUid) {
           setCart([]);
           localStorage.removeItem('cart');
+        } else {
+          try {
+            const stored = localStorage.getItem('cart');
+            if (stored) {
+              const parsed = safeJsonParse(stored, []);
+              const migrated = Array.isArray(parsed)
+                ? parsed.map(migrateOldCartItem).filter(Boolean) as newCartItem[]
+                : [];
+              if (!cancelled) setCart(migrated);
+            }
+          } catch { /* ignore */ }
         }
+        if (!cancelled) setIsInitialized(true);
       }
-    );
+    }
 
-    return () => subscription.unsubscribe();
-  }, []);
+    syncCartForUser();
+    return () => { cancelled = true; };
+  }, [user?.id, isAuthLoading]);
 
   // Guest-only localStorage sync
   useEffect(() => {

@@ -86,7 +86,7 @@ function CartCard({ data }: CartCardProps) {
                 <div className='flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wider text-gray-400'>
                     <div className='flex items-center gap-1.5'>
                         <span className='w-1 h-1 rounded-full bg-gray-300'></span>
-                        <span>Size: <span className='text-primary'>{data.variant?.selectedSize?.size || ''}</span></span>
+                        <span>Size: <span className='text-primary'>{data.variant?.selectedSize?.size ? `${data.variant.selectedSize.size} ${data.variant.selectedSize.unit || 'UK'}` : ''}</span></span>
                     </div>
                     <div className='flex items-center gap-1.5'>
                         <span className='w-1 h-1 rounded-full bg-gray-300'></span>

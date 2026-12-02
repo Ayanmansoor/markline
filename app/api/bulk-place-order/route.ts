@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, isPromoActive } from "@/lib/pricing";
+import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
+import { deductOrderStock } from "@/lib/razorpay";
+import { triggerCreatorOrderAttribution } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -54,7 +57,7 @@ export async function POST(req: NextRequest) {
             dbVariants = data || [];
         }
 
-        let dbCoupon = null;
+        let dbCoupon: any = null;
         const couponCode = order_header?.coupon_code;
         if (couponCode) {
             const { data } = await mysupabase
@@ -62,8 +65,23 @@ export async function POST(req: NextRequest) {
                 .select("*")
                 .ilike("code", couponCode.trim())
                 .eq("is_active", true)
-                .single();
-            dbCoupon = data;
+                .maybeSingle();
+            if (data && (!data.starts_at || new Date(data.starts_at) <= new Date()) && (!data.expires_at || new Date(data.expires_at) >= new Date())) {
+                dbCoupon = data;
+            } else {
+                const { data: discountCoupon } = await mysupabase
+                    .from("discounts")
+                    .select("*")
+                    .ilike("code", couponCode.trim())
+                    .maybeSingle();
+                if (discountCoupon && isPromoActive(discountCoupon) && (!discountCoupon.discount_type || String(discountCoupon.discount_type).toUpperCase() === "COUPON")) {
+                    dbCoupon = {
+                        discount_value: discountCoupon.discount_persent,
+                        discount_type: discountCoupon.inPercent !== false ? "PERCENTAGE" : "FLAT",
+                        minimum_order_amount: discountCoupon.isMinimumRequirement ? discountCoupon.purchase_amount : 0,
+                    };
+                }
+            }
         }
 
         let serverSubtotal = 0;
@@ -98,33 +116,62 @@ export async function POST(req: NextRequest) {
 
         let couponDiscount = 0;
         if (dbCoupon) {
-            const couponVal = Number((dbCoupon as any).discount_value || 0);
-            const type = String((dbCoupon as any).discount_type || '').toUpperCase();
-            const isPercent = type === 'PERCENTAGE' || type === 'PERCENT';
+            const minOrderAmt = Number((dbCoupon as any).minimum_order_amount || 0);
+            if (minOrderAmt <= 0 || serverSubtotal >= minOrderAmt) {
+                const couponVal = Number((dbCoupon as any).discount_value || 0);
+                const type = String((dbCoupon as any).discount_type || '').toUpperCase();
+                const isPercent = type === 'PERCENTAGE' || type === 'PERCENT';
 
-            if (isPercent) {
-                couponDiscount = serverSubtotal * (couponVal / 100);
-                const maxDiscount = Number((dbCoupon as any).maximum_discount_amount || 0);
-                if (maxDiscount > 0 && couponDiscount > maxDiscount) {
-                    couponDiscount = maxDiscount;
+                if (isPercent) {
+                    couponDiscount = serverSubtotal * (couponVal / 100);
+                    const maxDiscount = Number((dbCoupon as any).maximum_discount_amount || 0);
+                    if (maxDiscount > 0 && couponDiscount > maxDiscount) {
+                        couponDiscount = maxDiscount;
+                    }
+                } else {
+                    couponDiscount = couponVal;
                 }
-            } else {
-                couponDiscount = couponVal;
+                couponDiscount = Math.min(couponDiscount, serverSubtotal);
             }
-            couponDiscount = Math.min(couponDiscount, serverSubtotal);
         }
 
-        const serverGrandTotal = Math.max(0, serverSubtotal - couponDiscount);
+        const rawMethod = String(order_header?.payment_method || order_header?.order_mode || "").toUpperCase();
+        const isCash = rawMethod === "COD" || rawMethod === "CASH";
+        const orderMode = isCash ? "CASH" : "ONLINE";
+        const paymentMethod = isCash ? "COD" : "Razorpay";
+
+        const netAfterCoupon = Math.max(0, serverSubtotal - couponDiscount);
+        const totalQty = validatedItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
+
+        const [storeConfig, activeDiscounts] = await Promise.all([
+            getStoreConfiguration(),
+            getActiveDiscounts(),
+        ]);
+
+        const { amount: onlinePaymentDiscount } = getBestOnlinePaymentDiscount(
+            activeDiscounts,
+            netAfterCoupon,
+            paymentMethod,
+            totalQty
+        );
+
+        const netAfterDiscounts = Math.max(0, netAfterCoupon - onlinePaymentDiscount);
+        const {
+            shipping: serverShippingCharge,
+            tax: serverTaxAmount,
+            grandTotal: serverGrandTotal,
+        } = calculateShippingAndTax(netAfterDiscounts, storeConfig);
 
         const headerPayload = {
             user_id: order_header?.user_id || firstItem.user_id,
             address_id: order_header?.address_id || firstItem.address_id,
             payment_status: 'PENDING',
-            payment_method: 'Razorpay',
+            payment_method: paymentMethod,
+            order_mode: orderMode,
             subtotal: serverSubtotal,
-            discount_amount: serverDiscountAmount + couponDiscount,
-            shipping_charge: order_header?.shipping_charge || 0,
-            tax_amount: order_header?.tax_amount || 0,
+            discount_amount: serverDiscountAmount + couponDiscount + onlinePaymentDiscount,
+            shipping_charge: serverShippingCharge,
+            tax_amount: serverTaxAmount,
             grand_total: serverGrandTotal,
             fulfillment_status: 'Pending',
             return_status: 'None',
@@ -164,6 +211,11 @@ export async function POST(req: NextRequest) {
                 { error: itemsError.message || "Failed to insert bulk order items" },
                 { status: 400 }
             );
+        }
+
+        if (orderMode === "CASH") {
+            await deductOrderStock(createdOrder.id);
+            await triggerCreatorOrderAttribution(createdOrder.id);
         }
 
         const fullOrder = {

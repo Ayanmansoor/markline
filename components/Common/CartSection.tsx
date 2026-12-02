@@ -9,10 +9,11 @@ import { toast } from 'sonner'
 import CartSkeleton from '../Skeleton/CartSkeleton'
 import { useCartContext } from '@/Contexts/Cart.context'
 import { useAuth } from '@/Contexts/Auth.context'
+import { useConfiguration } from '@/Contexts/Configuration.context'
 import Checkout from './Checkout'
 import { mysupabase } from '@/Supabase/SupabaseConfig'
 import axios from 'axios'
-import { calculateOrderTotals } from '@/lib/pricing'
+import { calculateOrderTotals, getBestOnlinePaymentDiscount } from '@/lib/pricing'
 
 const formatPrice = (price: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -31,9 +32,10 @@ const calculateDiscountedPrice = (price: number, discountPercent: number) => {
     return price;
 };
 
-function CartSection() {
+function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) {
     const { cart, clearCart } = useCartContext()
     const { user: currentUser } = useAuth()
+    const { configuration, discounts } = useConfiguration()
     const [loading, setLoading] = useState(true)
     const [couponCode, setCouponCode] = useState<string>('')
     const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -45,14 +47,35 @@ function CartSection() {
     const [couponError, setCouponError] = useState<string | null>(null)
     const [isApplying, setIsApplying] = useState(false)
 
-    const { totalOriginalPrice, totalDiscountAmount, finalCartTotal } = useMemo(() => {
-        const totals = calculateOrderTotals(cart, null);
+    const {
+        totalOriginalPrice,
+        totalDiscountAmount,
+        finalCartTotal,
+        shippingCharge,
+        taxAmount,
+        grandTotal,
+        onlinePaymentDiscount,
+        onlinePaymentDiscountPercent,
+    } = useMemo(() => {
+        const pricingCoupon = appliedCoupon
+            ? { discount_value: appliedCoupon.discountAmount, discount_type: 'FLAT' }
+            : null;
+        const totals = calculateOrderTotals(cart, pricingCoupon, configuration);
+        const netAfterCoupon = Math.max(0, totals.subtotal - totals.couponDiscount);
+        const totalQty = cart.reduce((acc, item) => acc + Number(item.quantity || 1), 0);
+        const onlineOffer = getBestOnlinePaymentDiscount(discounts, netAfterCoupon, 'ONLINE', totalQty);
+
         return {
             totalOriginalPrice: Math.round(totals.totalMrp),
             totalDiscountAmount: Math.round(totals.productDiscount),
             finalCartTotal: Math.round(totals.subtotal),
+            shippingCharge: Math.round(totals.shipping),
+            taxAmount: Math.round(totals.tax),
+            grandTotal: Math.round(totals.grandTotal),
+            onlinePaymentDiscount: onlineOffer.amount,
+            onlinePaymentDiscountPercent: onlineOffer.percent,
         };
-    }, [cart]);
+    }, [cart, appliedCoupon, configuration, discounts]);
 
     const handleApplyCoupon = async (codeToApply: string) => {
         if (!codeToApply.trim()) return;
@@ -259,8 +282,20 @@ function CartSection() {
                         <Checkout
                             totalMrp={totalOriginalPrice}
                             totaldiscount={totalDiscountAmount}
-                            totalPrice={Math.max(0, finalCartTotal - (appliedCoupon ? appliedCoupon.discountAmount : 0))}
+                            totalPrice={grandTotal}
                             coupondiscount={appliedCoupon ? appliedCoupon.discountAmount : 0}
+                            onlinePaymentDiscount={onlinePaymentDiscount}
+                            onlinePaymentDiscountPercent={onlinePaymentDiscountPercent}
+                            shipping={shippingCharge}
+                            tax={taxAmount}
+                            taxEnabled={configuration.tax_enabled}
+                            taxRate={Number(configuration.tax_rate || 0)}
+                            shippingEnabled={configuration.shipping_enabled}
+                            freeDeliveryEnabled={configuration.free_delivery_enabled}
+                            freeDeliveryMinAmount={Number(configuration.free_delivery_min_amount || 0)}
+                            configuredShippingCharge={Number(configuration.shipping_charge || 0)}
+                            netSubtotal={Math.max(0, finalCartTotal - (appliedCoupon ? appliedCoupon.discountAmount : 0))}
+                            suggestedProducts={suggestedProducts}
                             appliedCoupon={appliedCoupon}
                             couponCode={couponCode}
                             setCouponCode={setCouponCode}

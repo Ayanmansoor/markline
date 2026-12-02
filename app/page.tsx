@@ -55,19 +55,29 @@ export const metadata = mergeMetadata({
 });
 
 export default async function Home() {
-  // 1. Fetch banners server-side
-  const { data: homebanners = [] } = await mysupabase
-    .from("HomeBanner")
-    .select("*")
-    .eq("isEnable", true);
-
-  // 2. Fetch all collections
-  const { data: allcollection = [] } = await mysupabase.from("collection").select("*").eq("type", "ALL");
-
-  // 3. Fetch groups of products
-  const { data: groupOfProductsData = [] } = await mysupabase
-    .from("group")
-    .select(`
+  // Fetch banners, promotional banners, collections, and product groups in parallel
+  const [
+    { data: homebanners = [] },
+    { data: promotionalBanners = [] },
+    { data: allcollection = [] },
+    { data: groupOfProductsData = [] },
+  ] = await Promise.all([
+    mysupabase
+      .from("HomeBanner")
+      .select("*")
+      .eq("isEnable", true),
+    mysupabase
+      .from("collectionBanner")
+      .select("*")
+      .eq("home_promotional", true)
+      .eq("isEnable", true),
+    mysupabase
+      .from("collection")
+      .select("*")
+      .eq("type", "ALL"),
+    mysupabase
+      .from("group")
+      .select(`
           id,
           heading,
           type,
@@ -84,7 +94,8 @@ export default async function Home() {
               ) 
           )
       `)
-    .order("index", { ascending: true });
+      .order("index", { ascending: true }),
+  ]);
 
   const activeGroupOfProductsData = groupOfProductsData
     ? groupOfProductsData.filter((item: any) => item.isActive !== false)
@@ -95,8 +106,9 @@ export default async function Home() {
   return (
     <>
       <HomePage
-        initialBanners={homebanners}
-        initialCollections={allcollection}
+        initialBanners={homebanners || []}
+        initialPromotionalBanners={promotionalBanners || []}
+        initialCollections={allcollection || []}
         initialGroupOfProducts={initialGroupOfProducts}
       />
     </>

@@ -1,13 +1,31 @@
+'use client';
 import Link from 'next/link';
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CheckOutButton from './CheckoutButton';
-import { CreditCard, Tag, ArrowRight, Loader2 } from 'lucide-react';
+import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles } from 'lucide-react';
+import { useCartContext, newCartItem } from '@/Contexts/Cart.context';
+import { calculateVariantPrice } from '@/lib/pricing';
+import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
+import { ConfettiBurst } from './ConfettiBurst';
+import { toast } from 'sonner';
 
 interface CheckoutProps {
     totalPrice: number;
     totalMrp: number;
     totaldiscount: number;
     coupondiscount: number;
+    onlinePaymentDiscount?: number;
+    onlinePaymentDiscountPercent?: number;
+    shipping?: number;
+    tax?: number;
+    taxEnabled?: boolean;
+    taxRate?: number;
+    shippingEnabled?: boolean;
+    freeDeliveryEnabled?: boolean;
+    freeDeliveryMinAmount?: number;
+    configuredShippingCharge?: number;
+    netSubtotal?: number;
+    suggestedProducts?: any[];
     appliedCoupon?: {
         code: string;
         coupon_id: string;
@@ -36,6 +54,18 @@ function Checkout({
     totalMrp,
     totaldiscount,
     coupondiscount,
+    onlinePaymentDiscount = 0,
+    onlinePaymentDiscountPercent = 0,
+    shipping = 0,
+    tax = 0,
+    taxEnabled = false,
+    taxRate = 0,
+    shippingEnabled = true,
+    freeDeliveryEnabled = true,
+    freeDeliveryMinAmount = 0,
+    configuredShippingCharge = 79,
+    netSubtotal = 0,
+    suggestedProducts = [],
     appliedCoupon,
     couponCode,
     setCouponCode,
@@ -44,9 +74,90 @@ function Checkout({
     onApplyCoupon,
     onRemoveCoupon,
 }: CheckoutProps) {
+    const { cart, addToCart } = useCartContext();
+    const [confettiTrigger, setConfettiTrigger] = useState(0);
+    const prevUnlockedRef = useRef<boolean | null>(null);
+
+    const isFreeDeliveryUnlocked = Boolean(
+        shippingEnabled && freeDeliveryEnabled && shipping === 0 && netSubtotal > 0
+    );
+
+    useEffect(() => {
+        if (prevUnlockedRef.current === null) {
+            prevUnlockedRef.current = isFreeDeliveryUnlocked;
+            if (isFreeDeliveryUnlocked) {
+                setConfettiTrigger((c) => c + 1);
+            }
+            return;
+        }
+        if (!prevUnlockedRef.current && isFreeDeliveryUnlocked) {
+            setConfettiTrigger((c) => c + 1);
+        }
+        prevUnlockedRef.current = isFreeDeliveryUnlocked;
+    }, [isFreeDeliveryUnlocked]);
+
+    const quickAddProduct = useMemo(() => {
+        if (!Array.isArray(suggestedProducts) || suggestedProducts.length === 0) return null;
+        const cartProductIds = new Set(cart.map((c) => Number(c.productId)));
+        const candidates = suggestedProducts.filter(
+            (p) => !cartProductIds.has(Number(p.id)) && Array.isArray(p.product_variants) && p.product_variants.length > 0
+        );
+        if (candidates.length === 0) return null;
+
+        const remaining = Math.max(0, freeDeliveryMinAmount - netSubtotal);
+        if (remaining > 0) {
+            // Pick the most affordable product that helps bridge the free-delivery gap
+            const sorted = [...candidates].sort((a, b) => {
+                const pa = calculateVariantPrice(a.product_variants[0], a.product_variants[0]?.discounts).finalPrice;
+                const pb = calculateVariantPrice(b.product_variants[0], b.product_variants[0]?.discounts).finalPrice;
+                return Math.abs(pa - remaining) - Math.abs(pb - remaining);
+            });
+            return sorted[0];
+        }
+        return candidates[0];
+    }, [suggestedProducts, cart, freeDeliveryMinAmount, netSubtotal]);
+
+    const handleQuickAdd = (prod: any) => {
+        const variant = prod?.product_variants?.[0];
+        if (!variant) return;
+        const rawImages = Array.isArray(variant.image_url) ? variant.image_url : [];
+        const parsedImages = rawImages
+            .map((img: any) => (typeof img === 'string' ? safeJsonParse(img) : img))
+            .filter(Boolean)
+            .map((img: any) => ({ ...img, image_url: getCloudflareImageUrl(img.image_url) }));
+        const rawColors = Array.isArray(variant.colors) ? variant.colors : [];
+        const firstColor = typeof rawColors[0] === 'string' ? safeJsonParse(rawColors[0]) : rawColors[0];
+        const rawSizes = Array.isArray(variant.sizes) ? variant.sizes : [];
+        const firstSize = typeof rawSizes[0] === 'string' ? safeJsonParse(rawSizes[0]) : rawSizes[0];
+        const priceDetails = calculateVariantPrice(variant, variant.discounts);
+
+        const item: newCartItem = {
+            productId: prod.id,
+            productName: prod.name,
+            slug: prod.slug,
+            gender: prod.gender || 'women',
+            url: 'product',
+            quantity: 1,
+            variant: {
+                id: variant.id,
+                sku: variant.sku || '',
+                price: priceDetails.finalPrice,
+                stock: variant.stock || 1,
+                is_active: true,
+                products_id: prod.id,
+                selectedColor: firstColor || { name: 'Default', hex: '#000000' },
+                selectedSize: firstSize || { size: 'Free', unit: '' },
+                image_url: parsedImages,
+                discounts: variant.discounts,
+            },
+        };
+        addToCart(item);
+        toast.success(`Added ${prod.name} to bag`);
+    };
 
     return (
         <div className='flex flex-col gap-2 relative'>
+            <ConfettiBurst triggerKey={confettiTrigger} />
             {/* Coupon Section */}
             <div className="py-4 flex flex-col gap-3 bg-white rounded-2xl px-4 sm:px-5 border border-gray-300 shadow-sm overflow-hidden">
                 <span className="text-xs font-bold text-gray-500 tracking-wider flex items-center gap-1.5">
@@ -141,10 +252,110 @@ function Checkout({
                                 </div>
                             )}
 
-                            <div className="flex justify-between items-center group">
-                                <span className="text-sm font-medium text-gray-500 group-hover:text-primary transition-colors">Shipping Fee</span>
-                                <span className="text-xs font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full uppercase tracking-widest">Free</span>
-                            </div>
+                            {onlinePaymentDiscount > 0 && (
+                                <div className="flex justify-between items-center group">
+                                    <span className="text-sm font-medium text-[#006663]">
+                                        Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}
+                                    </span>
+                                    <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)} on Pay Online</span>
+                                </div>
+                            )}
+
+                            {taxEnabled && tax > 0 && (
+                                <div className="flex justify-between items-center group">
+                                    <span className="text-sm font-medium text-gray-500 group-hover:text-primary transition-colors">
+                                        Tax ({taxRate}% GST)
+                                    </span>
+                                    <span className="text-sm font-bold text-primary">+{formatPrice(tax)}</span>
+                                </div>
+                            )}
+
+                            {shippingEnabled && (
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex justify-between items-center group">
+                                        <span className="text-sm font-medium text-gray-500 group-hover:text-primary transition-colors">Shipping Fee</span>
+                                        {shipping === 0 ? (
+                                            <span className="text-xs font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full uppercase tracking-widest">Free</span>
+                                        ) : (
+                                            <span className="text-sm font-bold text-primary">+{formatPrice(shipping)}</span>
+                                        )}
+                                    </div>
+                                    {freeDeliveryEnabled && shipping > 0 && freeDeliveryMinAmount > netSubtotal && (() => {
+                                        const remaining = Math.ceil(freeDeliveryMinAmount - netSubtotal);
+                                        const progress = Math.min(100, Math.max(8, Math.round((netSubtotal / freeDeliveryMinAmount) * 100)));
+                                        return (
+                                            <div className="mt-1 rounded-xl border border-amber-200 bg-amber-50/80 p-3 space-y-2.5">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 text-xs text-amber-950">
+                                                        <Truck className="w-4 h-4 text-amber-600 shrink-0" />
+                                                        <span>
+                                                            Add <strong className="font-extrabold text-amber-700">{formatPrice(remaining)}</strong> more to save <strong className="font-extrabold text-emerald-700">{formatPrice(shipping)} shipping</strong>
+                                                        </span>
+                                                    </div>
+                                                    <Link
+                                                        href="/products"
+                                                        className="text-[11px] font-bold text-amber-800 underline underline-offset-2 hover:text-black shrink-0"
+                                                    >
+                                                        Browse
+                                                    </Link>
+                                                </div>
+                                                <div className="w-full h-1.5 bg-amber-200/70 rounded-full overflow-hidden">
+                                                    <div
+                                                        className="h-full bg-emerald-600 rounded-full transition-all duration-500"
+                                                        style={{ width: `${progress}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+                                    {isFreeDeliveryUnlocked && (
+                                        <div className="mt-1 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 space-y-1">
+                                            <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <span>FREE Delivery Unlocked! You saved {formatPrice(configuredShippingCharge)}</span>
+                                            </div>
+                                            <p className="text-[11px] text-emerald-700 pl-6">
+                                                Add 1 more item now with <strong className="font-bold">₹0 extra shipping</strong> — same-box dispatch.
+                                            </p>
+                                        </div>
+                                    )}
+                                    {quickAddProduct && (() => {
+                                        const qVariant = quickAddProduct.product_variants?.[0];
+                                        const qPrice = calculateVariantPrice(qVariant, qVariant?.discounts).finalPrice;
+                                        const rawImg = Array.isArray(qVariant?.image_url) ? qVariant.image_url[0] : null;
+                                        const parsedImg = typeof rawImg === 'string' ? safeJsonParse(rawImg) : rawImg;
+                                        const imgUrl = parsedImg?.image_url ? getCloudflareImageUrl(parsedImg.image_url) : '/placeholder.svg';
+
+                                        return (
+                                            <div className="mt-1 flex items-center justify-between gap-2.5 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <img
+                                                        src={imgUrl}
+                                                        alt={quickAddProduct.name}
+                                                        className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0 bg-white"
+                                                    />
+                                                    <div className="min-w-0">
+                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
+                                                            <Sparkles className="w-3 h-3" />
+                                                            {isFreeDeliveryUnlocked ? 'Ships Free With This Order' : 'Unlock Free Delivery'}
+                                                        </p>
+                                                        <p className="text-xs font-semibold text-gray-900 truncate">{quickAddProduct.name}</p>
+                                                        <p className="text-[11px] font-bold text-gray-700">{formatPrice(qPrice)}</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleQuickAdd(quickAddProduct)}
+                                                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-black text-white text-xs font-bold hover:bg-zinc-800 transition-colors cursor-pointer"
+                                                >
+                                                    <Plus className="w-3.5 h-3.5" />
+                                                    Add
+                                                </button>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            )}
                         </div>
 
 
@@ -158,12 +369,41 @@ function Checkout({
                             </div>
                         </div>
 
-                        {/* Action Button */}
-                        <div className="mt-6">
-                            <CheckOutButton appliedCoupon={appliedCoupon}>
-                                <button className="w-full bg-black text-white text-sm  md:text-base h-14 rounded-2xl font-bold uppercase  hover:bg-zinc-800 transition-all flex items-center justify-center gap-2 group">
-                                    Proceed to Checkout
-                                    <ArrowRight size={18} className='group-hover:translate-x-1 transition-transform' />
+                        {/* Action Buttons (Side by Side: Cash on Delivery & Pay Online) */}
+                        <div className="mt-6 flex flex-col-reverse gap-2.5">
+                            <CheckOutButton appliedCoupon={appliedCoupon} initialPaymentMethod="COD">
+                                <button
+                                    type="button"
+                                    className="w-full h-13 py-3 px-3 rounded-xl border-2 border-black bg-white text-black text-xs sm:text-sm font-bold hover:bg-gray-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                    <Banknote className="w-4 h-4 shrink-0" />
+                                    <span className="truncate">Cash on Delivery</span>
+                                </button>
+                            </CheckOutButton>
+
+                            <CheckOutButton appliedCoupon={appliedCoupon} initialPaymentMethod="Razorpay">
+                                <button
+                                    type="button"
+                                    className="w-full h-13 py-3 px-3 rounded-xl bg-[#006663] hover:bg-[#00524f] text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                                >
+                                    <span className="truncate">Pay Online & Get Extra 5% off</span>
+                                    <span className="flex items-center -space-x-1.5 shrink-0">
+                                        <img
+                                            src="/phone-pay.jpg"
+                                            alt="PhonePe"
+                                            className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white"
+                                        />
+                                        <img
+                                            src="/google-pay.webp"
+                                            alt="Google Pay"
+                                            className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white"
+                                        />
+                                        <img
+                                            src="/pytm.png"
+                                            alt="Paytm"
+                                            className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white"
+                                        />
+                                    </span>
                                 </button>
                             </CheckOutButton>
                         </div>

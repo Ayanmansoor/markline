@@ -2,9 +2,12 @@ import { AddressProps, BuyProductProps, forProductsProps, Images, NewForProducts
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tag, Palette, Ruler, Package } from 'lucide-react';
 import { safeJsonParse, cn, getCloudflareImageUrl } from '@/lib/utils';
+import { calculateVariantPrice, calculateShippingAndTax } from '@/lib/pricing';
+import { useConfiguration } from '@/Contexts/Configuration.context';
 
 function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: NewForProductsProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const { configuration } = useConfiguration();
 
   const productImages = useMemo(() => {
     const rawImgs = variant?.image_url || (product as any)?.image_urls || (product as any)?.image_url || [];
@@ -16,10 +19,16 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
 
   const activeImageUrl = getCloudflareImageUrl(productImages?.[selectedImageIndex]?.image_url || productImages?.[0]?.image_url);
 
-  const price = variant?.price || 0;
+  const priceDetails = calculateVariantPrice(variant, variant?.discounts);
+  const price = priceDetails.mrp;
   const discountPercent = variant?.discounts?.discount_persent || 0;
-  const finalPrice = discountPercent ? Math.floor(price - (price * (discountPercent / 100))) : price;
+  const finalPrice = priceDetails.finalPrice;
   const quantity = product?.quantity || 1;
+  const itemSubtotal = finalPrice * quantity;
+  const { shipping, tax, grandTotal, taxEnabled, taxRate, shippingEnabled } = useMemo(
+    () => calculateShippingAndTax(itemSubtotal, configuration),
+    [itemSubtotal, configuration]
+  );
 
   if (!product || (!product.name && !variant)) {
     return (
@@ -139,7 +148,11 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
                 </div>
                 <span className='text-gray-600 font-medium text-base sm:text-lg'>Size</span>
               </div>
-              <span className='font-semibold text-gray-900 text-base sm:text-lg'>{product?.selectedSize?.size || 'N/A'}</span>
+              <span className='font-semibold text-gray-900 text-base sm:text-lg'>
+                {product?.selectedSize?.size
+                  ? `${product.selectedSize.size} ${product.selectedSize.unit || 'UK'}`
+                  : 'N/A'}
+              </span>
             </div>
 
             {/* Quantity Row */}
@@ -155,9 +168,25 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
           </div>
 
           {/* Total Box */}
-          <div className='mt-3 p-3 px-4 bg-gray-50 rounded-xl flex items-center justify-between'>
-            <span className='text-gray-900 font-medium text-base'>Total</span>
-            <span className='text-gray-900 font-semibold text-lg'>₹{finalPrice * quantity}</span>
+          <div className='mt-3 p-3 px-4 bg-gray-50 rounded-xl space-y-1.5'>
+            {taxEnabled && tax > 0 && (
+              <div className='flex items-center justify-between text-xs text-gray-600'>
+                <span>Tax ({taxRate}% GST)</span>
+                <span className='font-semibold text-gray-900'>+₹{tax}</span>
+              </div>
+            )}
+            {shippingEnabled && (
+              <div className='flex items-center justify-between text-xs text-gray-600'>
+                <span>Shipping</span>
+                <span className={cn('font-semibold', shipping === 0 ? 'text-emerald-600' : 'text-gray-900')}>
+                  {shipping === 0 ? 'FREE' : `+₹${shipping}`}
+                </span>
+              </div>
+            )}
+            <div className='flex items-center justify-between pt-1 border-t border-gray-200'>
+              <span className='text-gray-900 font-medium text-base'>Total Payable</span>
+              <span className='text-gray-900 font-semibold text-lg'>₹{grandTotal}</span>
+            </div>
           </div>
 
         </div>

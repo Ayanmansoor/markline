@@ -5,8 +5,19 @@ import { GoogleReCaptchaProvider } from 'react-google-recaptcha-v3';
 
 
 import { CollectionsProvider } from '@/Contexts/Collections.context';
+import { ConfigurationProvider, StoreConfiguration } from '@/Contexts/Configuration.context';
 
-function Provider({ children }: { children: React.ReactNode }) {
+function Provider({
+    children,
+    initialCollections,
+    initialConfiguration,
+    initialDiscounts,
+}: {
+    children: React.ReactNode;
+    initialCollections?: any[];
+    initialConfiguration?: StoreConfiguration | null;
+    initialDiscounts?: any[];
+}) {
     const [queryClient] = useState(() => new QueryClient({
         defaultOptions: {
             queries: {
@@ -18,9 +29,14 @@ function Provider({ children }: { children: React.ReactNode }) {
     return (
         <GoogleReCaptchaProvider reCaptchaKey={process.env.NEXT_PUBLIC_GOOGLE_SITE_KEY || ""}>
             <QueryClientProvider client={queryClient}>
-                <CollectionsProvider>
-                    {children}
-                </CollectionsProvider>
+                <ConfigurationProvider
+                    initialConfiguration={initialConfiguration}
+                    initialDiscounts={initialDiscounts}
+                >
+                    <CollectionsProvider initialCollections={initialCollections}>
+                        {children}
+                    </CollectionsProvider>
+                </ConfigurationProvider>
             </QueryClientProvider>
         </GoogleReCaptchaProvider>
     )

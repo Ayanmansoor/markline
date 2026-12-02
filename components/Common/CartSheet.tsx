@@ -28,6 +28,8 @@ import LoadRazorpay from '@/utils/loadrazorpay';
 import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder';
 import SendMail from '@/lib/SendMailHelper';
 import { ShoppingBag } from 'lucide-react';
+import { toast } from 'sonner';
+import { PaymentMethodSelector, PaymentMethodOption } from './PaymentMethodSelector';
 
 interface OrderItem {
     name: string;
@@ -79,6 +81,7 @@ function CartSheet({ children }: {
     const { cart, clearCart, updateQuantity, removeFromCart } = useCartContext()
     const [open, setOpen] = useState(false)
     const [isOrderSub, setOrderSub] = useState<boolean>(false)
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>("Razorpay");
     const { executeRecaptcha } = useGoogleReCaptcha()
     const [currentuser, setUser] = useState<userinterfce | null>(null);
     const [userAddress, setUserAddress] = useState<AddressProps | null>(null);
@@ -195,11 +198,23 @@ function CartSheet({ children }: {
             });
 
             const { data } = await axios.post("/api/bulk-place-order", {
+                order_header: {
+                    user_id: currentuser?.id,
+                    address_id: userAddress?.id,
+                    payment_method: paymentMethod,
+                },
                 products: orders,
                 recaptchaToken
             });
 
             setOpen(false);
+            if (paymentMethod === "COD") {
+                setOrderSub(false);
+                await UpdateLocalstorageForOrder();
+                toast.success("Cash on Delivery order placed successfully!");
+                clearCart();
+                return;
+            }
             await Razorpayment(data.data, userAddress);
         } catch (error) {
             console.error("Bulk order submission failed:", error);
@@ -379,18 +394,21 @@ function CartSheet({ children }: {
                                         <p className='text-sm sm:text-base font-bold text-primary'>Total Payable</p>
                                         <p className='text-lg font-extrabold text-primary'>₹ {Math.floor(totalPrice)}</p>
                                     </div>
-                                    <div className='w-full relative h-auto flex items-start justify-end mt-1'>
-                                        {
-                                            currentuser?.id && userAddress?.id &&
-                                            <button className='w-full relative h-auto flex items-center justify-center text-sm md:text-base border border-primary px-4 md:px-5 py-2.5 rounded-lg bg-primary text-white font-semibold' disabled={isOrderSub} onClick={OrdersBeforePayment}>{isOrderSub ? "Just a second..." : "Buy Now"}</button>
-                                        }
+                                    {
+                                        currentuser?.id && userAddress?.id &&
+                                        <div className='w-full space-y-2'>
+                                            <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} compact />
+                                            <button className='w-full relative h-auto flex items-center justify-center text-sm md:text-base border border-primary px-4 md:px-5 py-2.5 rounded-lg bg-primary text-white font-semibold' disabled={isOrderSub} onClick={OrdersBeforePayment}>
+                                                {isOrderSub ? "Just a second..." : (paymentMethod === "COD" ? "Place COD Order" : "Buy Now")}
+                                            </button>
+                                        </div>
+                                    }
                                         {
                                             !currentuser?.id && !userAddress?.id &&
                                             <CartSheetOderDailog closeSheet={() => { }}>
                                                 <button className='w-full relative h-auto flex items-center justify-center rounded-lg text-sm md:text-base border border-primary px-4 md:px-5 py-2.5 bg-primary text-white font-semibold'>Place Order</button>
                                             </CartSheetOderDailog>
                                         }
-                                    </div>
                                 </section>
                             }
                         </section>

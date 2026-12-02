@@ -42,50 +42,70 @@ export default function OrderPage() {
     const orderid = Array.isArray(id) ? id[0] : id
 
     const { user, loading: isAuthLoading } = useAuth()
-    const [orderRecord, setOrderRecord] = useState<any>(null)
-    const [legacyOrders, setLegacyOrders] = useState<any[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
     const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
-    const [refetchIndex, setRefetchIndex] = useState(0)
 
-    useEffect(() => {
-        if (isAuthLoading) return;
+    const cacheKey = user?.id && orderid ? `mkl_order_${user.id}_${orderid}` : null
 
-        if (!user) {
-            setLoading(false);
-            setError("Please log in to view this order");
-            return;
-        }
-
-        async function fetchOrder() {
-            setLoading(true)
-            try {
-                if (user && orderid) {
-                    const result: any = await getCurrentUserSingleOrder(user.id, orderid)
-                    if (result?.order) {
-                        setOrderRecord(result.order)
-                    } else if (result?.orders && result.orders.length > 0) {
-                        setOrderRecord(result.orders[0])
-                        setLegacyOrders(result.orders)
-                    } else {
-                        setError("Order details not found")
-                    }
+    const {
+        data: orderResult,
+        isLoading: isOrderQueryLoading,
+        isError: isOrderQueryError,
+        refetch: refetchOrder,
+    } = useQuery({
+        queryKey: ["order_detail", user?.id, orderid],
+        enabled: !isAuthLoading && !!user?.id && !!orderid,
+        queryFn: async () => {
+            const result: any = await getCurrentUserSingleOrder(user!.id, orderid!)
+            if (cacheKey && typeof window !== "undefined" && (result?.order || result?.orders?.length > 0)) {
+                try {
+                    sessionStorage.setItem(
+                        cacheKey,
+                        JSON.stringify({ data: result, cachedAt: Date.now() })
+                    )
+                } catch {
+                    // ignore storage quota errors
                 }
-            } catch (err) {
-                console.error("Error fetching order:", err)
-                setError("Failed to load order details")
-            } finally {
-                setLoading(false)
             }
-        }
-        fetchOrder()
-    }, [user, isAuthLoading, orderid, refetchIndex])
+            return result
+        },
+        initialData: () => {
+            if (!cacheKey || typeof window === "undefined") return undefined
+            try {
+                const raw = sessionStorage.getItem(cacheKey)
+                if (!raw) return undefined
+                const parsed = JSON.parse(raw)
+                // Reuse cached order across tabs/reloads for 10 minutes
+                if (parsed?.data && Date.now() - Number(parsed.cachedAt || 0) < 1000 * 60 * 10) {
+                    return parsed.data
+                }
+            } catch {
+                // ignore malformed cache
+            }
+            return undefined
+        },
+        staleTime: 1000 * 60 * 10,
+        cacheTime: 1000 * 60 * 30,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+    })
+
+    const orderRecord = orderResult?.order || (orderResult?.orders?.length > 0 ? orderResult.orders[0] : null)
+    const legacyOrders = orderResult?.orders || []
+    const loading = isAuthLoading || (!!user?.id && isOrderQueryLoading && !orderRecord)
+    const error = !isAuthLoading && !user
+        ? "Please log in to view this order"
+        : isOrderQueryError
+            ? "Failed to load order details"
+            : (!loading && !orderRecord ? "Order details not found" : null)
 
     const { data: trending = [] } = useQuery({
         queryKey: ["trendingproducts"],
         queryFn: getAllTrendingProducts,
         staleTime: Infinity,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     })
 
     if (loading) {
@@ -399,7 +419,12 @@ export default function OrderPage() {
                     orderId={orderRecord.id || orderid}
                     userEmail={address?.email || orderRecord?.email || orderRecord?.customer_email || orderRecord?.user_email}
                     userName={address?.full_name || address?.recipientName || address?.recipient_name || (address?.name && !['Home', 'Office', 'Work'].includes(address.name) ? address.name : undefined) || orderRecord?.customer_name}
-                    onSuccess={() => setRefetchIndex(prev => prev + 1)}
+                    onSuccess={() => {
+                        if (cacheKey && typeof window !== "undefined") {
+                            sessionStorage.removeItem(cacheKey)
+                        }
+                        refetchOrder()
+                    }}
                 />
             )}
         </div>

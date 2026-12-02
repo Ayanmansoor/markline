@@ -16,12 +16,18 @@ import AddToCardPopver from "./AddToCardPopver";
 import ProductQuickViewDialog from "./ProductQuickViewDialog";
 import { useWishlists } from "@/Contexts/wishlist";
 import { Heart, Plus } from "lucide-react";
-import { calculateVariantPrice } from "@/lib/pricing";
+import { calculateVariantPrice, getProductCardOnlineDiscount } from "@/lib/pricing";
+import { useDiscounts } from "@/Contexts/Configuration.context";
 import { getCloudflareImageUrl, safeJsonParse } from "@/lib/utils";
 
 function ProductCard({ product, url = "product" }: newProductsProps) {
   const { addToWishlist, removeFromWishlist, wishlist, isProductInWishlist } =
     useWishlists();
+  const discounts = useDiscounts();
+  const onlineCardOffer = useMemo(
+    () => getProductCardOnlineDiscount(discounts),
+    [discounts]
+  );
 
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(
     product?.product_variants?.[0]
@@ -172,13 +178,6 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
     <div className="group relative w-full h-full flex flex-col justify-between bg-white rounded-2xl border border-gray-200/80 p-2 sm:p-2.5 shadow-xs hover:shadow-lg hover:shadow-gray-200/50 hover:-translate-y-0.5 transition-all duration-300">
       {/* 1. Media Container: Aspect ratio 4:5 with 100% full-height image filling */}
       <div className="relative w-full aspect-[4/5] overflow-hidden rounded-xl bg-gray-100">
-        {/* Prominent Highlighted Discount Badge */}
-        {priceDetails.totalSavingsPercent > 0 && (
-          <span className="absolute top-2 left-2 z-20 bg-red-600 text-white font-extrabold text-[11px] sm:text-xs tracking-wide px-2 py-0.5 rounded shadow-sm pointer-events-none">
-            -{priceDetails.totalSavingsPercent.toFixed(0)}%
-          </span>
-        )}
-
         {/* Floating Wishlist Button */}
         <button
           type="button"
@@ -351,6 +350,11 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
             </AddToCardPopver>
             */}
         </div>
+        {onlineCardOffer && (
+          <p className="text-[11px] font-semibold text-[#006663] leading-tight">
+            Extra {onlineCardOffer.discount_persent}% off on online payment
+          </p>
+        )}
       </div>
     </div>
   );

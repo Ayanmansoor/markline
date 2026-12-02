@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { ProductsProps, ReviewProps } from "@/types/interfaces";
 import { mysupabase } from "./SupabaseConfig";
 import axios from "axios";
@@ -252,7 +253,7 @@ async function getAllNewCollections() {
   }
 }
 
-async function getProductData(slug: string) {
+const getProductData = cache(async function getProductData(slug: string) {
   try {
     const { data: product, error } = await mysupabase
       .from("product")
@@ -279,7 +280,7 @@ async function getProductData(slug: string) {
     console.error("Error fetching product:", error);
     return null;
   }
-}
+});
 
 async function getAllCollectionBanner() {
   try {
@@ -300,22 +301,22 @@ async function getAllCollectionBanner() {
 }
 
 async function getPromotionalCollectionBanners() {
-    try {
-      const { data, error } = await mysupabase
-        .from("collectionBanner")
-        .select("*")
-        .eq("home_promotional", true)
-        .eq("isEnable", true);
+  try {
+    const { data, error } = await mysupabase
+      .from("collectionBanner")
+      .select("*")
+      .eq("home_promotional", true)
+      .eq("isEnable", true);
 
-      if (error) {
-        throw new Error(error.message);
-      }
-      return data || [];
-    } catch (error) {
-      console.error("Error fetching promotional collection banners:", error);
-      return [];
+    if (error) {
+      throw new Error(error.message);
     }
+    return data || [];
+  } catch (error) {
+    console.error("Error fetching promotional collection banners:", error);
+    return [];
   }
+}
 
 
 async function getCollectionBannerBaseOnGender(gender: string) {
@@ -683,6 +684,69 @@ const fetchGroupOfPRoductss = async () => {
   }
 }
 
+async function getActiveDiscounts() {
+  try {
+    const { data, error } = await mysupabase
+      .from("discounts")
+      .select("*");
+
+    if (error) {
+      console.error("Error fetching discounts:", error.message);
+      return [];
+    }
+    return data || [];
+  } catch (error) {
+    console.error("Error in getActiveDiscounts:", error);
+    return [];
+  }
+}
+
+async function getStoreConfiguration() {
+  try {
+    const { data, error } = await mysupabase
+      .from("configuration")
+      .select("*")
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Error fetching configuration:", error.message);
+      return null;
+    }
+
+    console.log(data, "this is configuraion data ")
+    return data;
+  } catch (error) {
+    console.error("Error in getStoreConfiguration:", error);
+    return null;
+  }
+}
+
+async function getSuggestedProducts(limit: number = 10) {
+  try {
+    const { data, error } = await mysupabase
+      .from("product")
+      .select(`
+        *,
+        product_variants (
+          *,
+          discounts:discount_key (*)
+        )
+      `)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      console.error("Error fetching suggested products:", error.message);
+      return [];
+    }
+    return data || [];
+  } catch (error) {
+    console.error("Error in getSuggestedProducts:", error);
+    return [];
+  }
+}
+
 async function getAllProductsWithVariants() {
   try {
     if (typeof window === "undefined") {
@@ -1046,6 +1110,9 @@ export {
   getAllProductsbygender,
   getAllCollections,
   getAllProductsWithVariants,
+  getSuggestedProducts,
+  getStoreConfiguration,
+  getActiveDiscounts,
   fetchGroupOfProducts,
   getProductDataSitemap,
 

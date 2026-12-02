@@ -16,6 +16,9 @@ import { useAuth } from '@/Contexts/Auth.context'
 import { useUserAddress } from '@/Contexts/UserAddressProvider'
 import CheckoutAddressSelect from './CheckoutAddressSelect'
 import AddUserAddressForm from '../users/AddUserAddressform'
+import { PaymentMethodOption } from './PaymentMethodSelector'
+import { CompleteProfileDialog } from './CompleteProfileDialog'
+import { hasUserPhone } from '@/lib/profile'
 
 interface CheckOutButtonProps {
     children: React.ReactNode;
@@ -25,9 +28,10 @@ interface CheckOutButtonProps {
         discountAmount: number;
         title: string;
     } | null;
+    initialPaymentMethod?: PaymentMethodOption;
 }
 
-function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
+function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razorpay" }: CheckOutButtonProps) {
     const [currentTab, setcurrentTab] = useState('address')
     const { user: currentuser, loading: isAuthLoading } = useAuth()
     const { addresses: Useraddress, loading: isAddressLoading, addAddress } = useUserAddress()
@@ -35,6 +39,7 @@ function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
     const { cart } = useCartContext()
     const [open, setOpen] = useState(false)
     const [loginOpen, setLoginOpen] = useState(false)
+    const [profileDialogOpen, setProfileDialogOpen] = useState(false)
 
     useEffect(() => {
         if (currentTab === "password") {
@@ -42,13 +47,17 @@ function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
         }
     }, [currentTab]);
 
-    // When user logs in via the login modal, automatically open the checkout modal
+    // When user logs in via the login modal, automatically open the checkout or profile completion modal
     useEffect(() => {
         if (currentuser?.id && loginOpen) {
             setLoginOpen(false);
-            setOpen(true);
+            if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
+                setProfileDialogOpen(true);
+            } else {
+                setOpen(true);
+            }
         }
-    }, [currentuser?.id, loginOpen]);
+    }, [currentuser?.id, loginOpen, initialPaymentMethod]);
 
     function handleAddressCreated(newAddr: any) {
         const createdRecord = Array.isArray(newAddr?.data)
@@ -67,7 +76,11 @@ function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
         }
 
         if (currentuser?.id) {
-            setOpen(true);
+            if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
+                setProfileDialogOpen(true);
+            } else {
+                setOpen(true);
+            }
         } else {
             setLoginOpen(true);
         }
@@ -85,8 +98,20 @@ function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
                 setIsOpen={setLoginOpen}
                 onSuccess={() => {
                     setLoginOpen(false);
-                    setOpen(true);
+                    if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
+                        setProfileDialogOpen(true);
+                    } else {
+                        setOpen(true);
+                    }
                 }}
+            />
+
+            {/* Complete Profile Modal for COD orders missing phone */}
+            <CompleteProfileDialog
+                open={profileDialogOpen}
+                onOpenChange={setProfileDialogOpen}
+                user={currentuser}
+                onCompleted={() => setOpen(true)}
             />
 
             {/* Checkout Dialog */}
@@ -143,7 +168,7 @@ function CheckOutButton({ children, appliedCoupon }: CheckOutButtonProps) {
 
                             {/* 5. Logged in, addresses loaded, has addresses → Show Select Address */}
                             {!isAuthLoading && currentuser?.email && !isAddressLoading && Useraddress.length > 0 && (
-                                <CheckoutAddressSelect cartItems={cart} setConfirm={setcurrentTab} userAddress={Useraddress} appliedCoupon={appliedCoupon} currentUser={currentuser as any} closeDialog={() => setOpen(false)} />
+                                <CheckoutAddressSelect cartItems={cart} setConfirm={setcurrentTab} userAddress={Useraddress} appliedCoupon={appliedCoupon} currentUser={currentuser as any} closeDialog={() => setOpen(false)} initialPaymentMethod={initialPaymentMethod} />
                             )}
 
                         </TabsContent>

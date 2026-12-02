@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { calculateVariantPrice } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount } from "@/lib/pricing";
+import { useConfiguration } from "@/Contexts/Configuration.context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -13,12 +14,18 @@ import SendMail from "@/lib/SendMailHelper";
 import { toast } from "sonner";
 
 import OrderConfirmedModal from "./OrderConfirmedModal";
+import { PaymentMethodSelector, PaymentMethodOption } from "./PaymentMethodSelector";
+import { CompleteProfileDialog } from "./CompleteProfileDialog";
+import { hasUserPhone } from "@/lib/profile";
 
 function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDialog }: NewForProductsProps) {
     const [selectedAddress, setSelectedAddress] = useState<AddressProps | null>(null);
     const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>("Razorpay");
+    const [profileDialogOpen, setProfileDialogOpen] = useState(false);
     const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
     const [confirmedDetails, setConfirmedDetails] = useState<any>(null);
+    const { configuration, discounts } = useConfiguration();
     const { executeRecaptcha } = useGoogleReCaptcha();
 
     useEffect(() => {
@@ -42,12 +49,25 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
     }, [product, variant]);
 
     const qty = product?.quantity || 1;
-    const totalOrderAmount = final_price * qty;
+    const itemSubtotal = final_price * qty;
+    const { amount: onlinePaymentDiscount } = useMemo(
+        () => getBestOnlinePaymentDiscount(discounts, itemSubtotal, paymentMethod, qty),
+        [discounts, itemSubtotal, paymentMethod, qty]
+    );
+    const { shipping: shippingCharge, tax: taxAmount, grandTotal: totalOrderAmount } = useMemo(
+        () => calculateShippingAndTax(Math.max(0, itemSubtotal - onlinePaymentDiscount), configuration),
+        [itemSubtotal, onlinePaymentDiscount, configuration]
+    );
 
     const saveBeforePayment = async () => {
         try {
             if (!selectedAddress) {
                 toast.error("Please select a delivery address");
+                return;
+            }
+
+            if (paymentMethod === "COD" && !hasUserPhone(user)) {
+                setProfileDialogOpen(true);
                 return;
             }
 
@@ -62,11 +82,12 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                 order_header: {
                     user_id: user?.id,
                     address_id: selectedAddress.id,
-                    subtotal: final_price * qty,
-                    discount_amount: promoDiscount * qty,
-                    shipping_charge: 0,
-                    tax_amount: 0,
+                    subtotal: itemSubtotal,
+                    discount_amount: promoDiscount * qty + onlinePaymentDiscount,
+                    shipping_charge: shippingCharge,
+                    tax_amount: taxAmount,
                     grand_total: totalOrderAmount,
+                    payment_method: paymentMethod,
                     payment_status: 'PENDING',
                     fulfillment_status: 'Pending',
                 },
@@ -91,6 +112,21 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                 orderdata: orderPayload,
                 recaptchaToken: token,
             });
+
+            if (paymentMethod === "COD") {
+                setIsSubmittingOrder(false);
+                closeDialog?.();
+                await UpdateLocalstorageForOrder();
+                toast.success("Cash on Delivery order placed successfully!");
+                setConfirmedDetails({
+                    orderId: data.data?.id,
+                    totalAmount: totalOrderAmount,
+                    address: selectedAddress,
+                });
+                setIsConfirmedModalOpen(true);
+                await SendMail({ data: [data.data], user, address: selectedAddress });
+                return;
+            }
 
             await initiateRazorpayPayment(data.data);
         } catch (error: any) {
@@ -194,6 +230,11 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
 
     return (
         <>
+            <CompleteProfileDialog
+                open={profileDialogOpen}
+                onOpenChange={setProfileDialogOpen}
+                user={user}
+            />
             <OrderConfirmedModal
                 isOpen={isConfirmedModalOpen}
                 onClose={() => setIsConfirmedModalOpen(false)}
@@ -259,26 +300,29 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                 </div>
 
                 {userAddress && userAddress.length > 0 && (
-                    <div className="flex bg-white items-center justify-between gap-3 border-t border-gray-100 pt-3 mt-auto shrink-0">
-                        <div className="flex flex-col shrink-0 min-w-max">
-                            <span className="text-[10px] font-bold tracking-wider text-gray-400">Total Payable</span>
-                            <span className="text-lg sm:text-xl font-bold text-black tracking-tight">₹{totalOrderAmount}</span>
-                        </div>
+                    <div className="flex flex-col bg-white gap-3 border-t border-gray-100 pt-3 mt-auto shrink-0">
+                        {/* <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} /> */}
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex flex-col shrink-0 min-w-max">
+                                <span className="text-[10px] font-bold tracking-wider text-gray-400">Total Payable</span>
+                                <span className="text-lg sm:text-xl font-bold text-black tracking-tight">₹{totalOrderAmount}</span>
+                            </div>
 
-                        <Button
-                            className="px-4 sm:px-6 py-2.5 bg-black text-white rounded-xl text-xs font-bold tracking-wider shadow-lg shadow-black/10 hover:bg-gray-800 transition-all active:scale-95 disabled:bg-gray-400 shrink-0 flex items-center gap-2"
-                            onClick={saveBeforePayment}
-                            disabled={isSubmittingOrder}
-                        >
-                            {isSubmittingOrder ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                    <span>Payment Processing...</span>
-                                </>
-                            ) : (
-                                "Proceed to Payment"
-                            )}
-                        </Button>
+                            <Button
+                                className="px-4 sm:px-6 py-2.5 bg-black text-white rounded-xl text-xs font-bold tracking-wider shadow-lg shadow-black/10 hover:bg-gray-800 transition-all active:scale-95 disabled:bg-gray-400 shrink-0 flex items-center gap-2"
+                                onClick={saveBeforePayment}
+                                disabled={isSubmittingOrder}
+                            >
+                                {isSubmittingOrder ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        <span>{paymentMethod === "COD" ? "Placing Order..." : "Payment Processing..."}</span>
+                                    </>
+                                ) : (
+                                    paymentMethod === "COD" ? `Place COD Order (₹${totalOrderAmount})` : "Proceed to Payment"
+                                )}
+                            </Button>
+                        </div>
                     </div>
                 )}
             </div>

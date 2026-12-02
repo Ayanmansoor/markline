@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount } from "@/lib/pricing";
+import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
+import { deductOrderStock } from "@/lib/razorpay";
+import { triggerCreatorOrderAttribution } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -36,13 +39,25 @@ export async function POST(req: NextRequest) {
         let orderHeader: any;
         let itemsToInsert: any[] = [];
 
+        const rawMethod = String(
+            orderdata?.order_header?.payment_method ||
+            orderdata?.order_header?.order_mode ||
+            orderdata?.payment_method ||
+            orderdata?.order_mode ||
+            ""
+        ).toUpperCase();
+        const isCash = rawMethod === "COD" || rawMethod === "CASH";
+        const orderMode = isCash ? "CASH" : "ONLINE";
+        const paymentMethod = isCash ? "COD" : "Razorpay";
+
         if (orderdata.order_header && Array.isArray(orderdata.order_items)) {
             // New explicit schema structure
             orderHeader = {
                 user_id: orderdata.order_header.user_id,
                 address_id: orderdata.order_header.address_id,
                 payment_status: orderdata.order_header.payment_status || 'PENDING',
-                payment_method: orderdata.order_header.payment_method || 'Razorpay',
+                payment_method: paymentMethod,
+                order_mode: orderMode,
                 subtotal: orderdata.order_header.subtotal || 0,
                 discount_amount: orderdata.order_header.discount_amount || 0,
                 shipping_charge: orderdata.order_header.shipping_charge || 0,
@@ -60,7 +75,8 @@ export async function POST(req: NextRequest) {
                 user_id: orderdata.user_id,
                 address_id: orderdata.address_id,
                 payment_status: 'PENDING',
-                payment_method: 'Razorpay',
+                payment_method: paymentMethod,
+                order_mode: orderMode,
                 subtotal: Number(orderdata.total_amount || orderdata.final_price || 0),
                 discount_amount: Number(orderdata.discount_amount || 0),
                 shipping_charge: 0,
@@ -157,10 +173,32 @@ export async function POST(req: NextRequest) {
             couponDiscount = Math.min(couponDiscount, serverSubtotal);
         }
 
-        const serverGrandTotal = Math.max(0, serverSubtotal - couponDiscount);
+        const netAfterCoupon = Math.max(0, serverSubtotal - couponDiscount);
+        const totalQty = validatedItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
+
+        const [storeConfig, activeDiscounts] = await Promise.all([
+            getStoreConfiguration(),
+            getActiveDiscounts(),
+        ]);
+
+        const { amount: onlinePaymentDiscount } = getBestOnlinePaymentDiscount(
+            activeDiscounts,
+            netAfterCoupon,
+            paymentMethod,
+            totalQty
+        );
+
+        const netAfterDiscounts = Math.max(0, netAfterCoupon - onlinePaymentDiscount);
+        const {
+            shipping: serverShippingCharge,
+            tax: serverTaxAmount,
+            grandTotal: serverGrandTotal,
+        } = calculateShippingAndTax(netAfterDiscounts, storeConfig);
 
         orderHeader.subtotal = serverSubtotal;
-        orderHeader.discount_amount = serverDiscountAmount + couponDiscount;
+        orderHeader.discount_amount = serverDiscountAmount + couponDiscount + onlinePaymentDiscount;
+        orderHeader.shipping_charge = serverShippingCharge;
+        orderHeader.tax_amount = serverTaxAmount;
         orderHeader.grand_total = serverGrandTotal;
 
         // 4. Insert Header into `orders` Table
@@ -197,6 +235,11 @@ export async function POST(req: NextRequest) {
                 { error: itemsError.message || "Failed to insert order items" },
                 { status: 400 }
             );
+        }
+
+        if (orderHeader.order_mode === "CASH") {
+            await deductOrderStock(createdOrder.id);
+            await triggerCreatorOrderAttribution(createdOrder.id);
         }
 
         const fullOrder = {

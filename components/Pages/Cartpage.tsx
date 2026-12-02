@@ -14,7 +14,7 @@ interface CartpageProps {
 function Cartpage({ suggestedProducts = [] }: CartpageProps) {
   return (
     <div className="w-full flex flex-col gap-12 pb-16">
-      <CartSection />
+      <CartSection suggestedProducts={suggestedProducts} />
 
       {/* Server-Prefetched Cross-Sell Recommendations */}
       {suggestedProducts && suggestedProducts.length > 0 && (

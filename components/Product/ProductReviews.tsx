@@ -10,15 +10,19 @@ import { useQuery } from 'react-query';
 interface ProductReviewsProps {
     productId: number;
     productName: string;
+    initialReviews?: any[];
 }
 
-const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName }) => {
+const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName, initialReviews }) => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
     const { data: rawReviews = [], isLoading, refetch } = useQuery({
         queryKey: ['reviews', productId],
         queryFn: () => getReviews(productId),
+        initialData: initialReviews,
         enabled: !!productId,
+        staleTime: 1000 * 60 * 10,
+        refetchOnMount: false,
     });
 
     const reviews = useMemo(() => rawReviews.map(mapSupabaseReviewToUI), [rawReviews]);

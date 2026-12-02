@@ -162,9 +162,18 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Fetch global header data & server user addresses in parallel
-  const [{ data: headerData }, initialAddresses] = await Promise.all([
+  // Fetch global header data, collections, configuration, discounts & server user addresses in parallel
+  const [
+    { data: headerData },
+    { data: collectionsData },
+    { data: configurationData },
+    { data: discountsData },
+    initialAddresses,
+  ] = await Promise.all([
     mysupabase.from("header").select("*"),
+    mysupabase.from("collection").select("*").eq("type", "ALL"),
+    mysupabase.from("configuration").select("*").limit(1).maybeSingle(),
+    mysupabase.from("discounts").select("*"),
     getServerUserAddresses(),
   ]);
 
@@ -259,7 +268,11 @@ export default async function RootLayout({
           />
         </noscript>
 
-        <Provider>
+        <Provider
+          initialCollections={collectionsData || []}
+          initialConfiguration={configurationData || null}
+          initialDiscounts={discountsData || []}
+        >
           <AuthProvider>
             <UserAddressProvider initialAddresses={initialAddresses}>
               <WishlistProvider>

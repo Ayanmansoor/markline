@@ -38,10 +38,12 @@ import SendMail from '@/lib/SendMailHelper'
 import { toast } from 'sonner'
 import { useCartContext } from '@/Contexts/Cart.context'
 import { getSelectedAddress } from '@/Supabase/SupabaseApi'
+import { PaymentMethodSelector, PaymentMethodOption } from './PaymentMethodSelector'
 
 function SheetCartForm({ setConfirm, setOrderID, closeSheet }: SheetCartFormProps) {
     const { cart, clearCart } = useCartContext()
     const [isOrderSub, setOrderSub] = useState<boolean>(false)
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>("Razorpay")
     const [loadingPincode, setLoadingPincode] = useState(false)
 
     const { executeRecaptcha } = useGoogleReCaptcha()
@@ -220,11 +222,23 @@ function SheetCartForm({ setConfirm, setOrderID, closeSheet }: SheetCartFormProp
 
 
             const { data } = await axios.post("/api/bulk-place-order", {
+                order_header: {
+                    user_id: currentuser?.id,
+                    address_id: userAddress?.id,
+                    payment_method: paymentMethod,
+                },
                 products: orders,
                 recaptchaToken
             })
 
             closeSheet && closeSheet()
+            if (paymentMethod === "COD") {
+                setOrderSub(false)
+                await UpdateLocalstorageForOrder()
+                toast.success("Cash on Delivery order placed successfully!")
+                clearCart()
+                return
+            }
             await Razorpayment(data.data, formdata)
 
         }
@@ -426,7 +440,10 @@ function SheetCartForm({ setConfirm, setOrderID, closeSheet }: SheetCartFormProp
                     <p className='text-xs font-medium text-red-400'>{errors.full_address?.message}</p>
                 }
             </div>
-            <button className='w-full relative h-auto rounded-lg px-4 py-2 col-start-2  text-white  bg-primary ' type="submit" disabled={isOrderSub} onClick={handleSubmit(OrdersBeforePayment)}>{isOrderSub ? "Submitting...." : "Submit"}</button>
+            <div className='col-span-2'>
+                <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} compact />
+            </div>
+            <button className='w-full relative h-auto rounded-lg px-4 py-2 col-start-2  text-white  bg-primary ' type="submit" disabled={isOrderSub} onClick={handleSubmit(OrdersBeforePayment)}>{isOrderSub ? "Submitting...." : (paymentMethod === "COD" ? "Place COD Order" : "Submit")}</button>
 
         </form>
     )

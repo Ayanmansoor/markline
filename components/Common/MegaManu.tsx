@@ -6,9 +6,8 @@ import { MdKeyboardArrowDown } from "react-icons/md";
 import { useQuery } from "react-query";
 import {
   fetchGroupOfProducts,
-  getAllCollections,
-  getProductBaseOnCollection,
 } from "@/Supabase/SupabaseApi";
+import { useCollections } from "@/Contexts/Collections.context";
 import Link from "next/link";
 import MegaManuCarSkeleton from "../Skeleton/MegaManuCarSkeleton";
 import {
@@ -23,17 +22,11 @@ function MegaManu({ children }: { children: React.ReactNode }) {
   const [gender, setGender] = useState("WOMEN");
 
   const {
-    data: collections = { data: [] },
+    collections: rawCollections,
     isLoading: collectionloading,
     isError: collectionerror,
-  } = useQuery<{ data: any[] }>({
-    queryKey: ["megamanucollections"],
-    queryFn: () => getAllCollections("ALL"),
-    staleTime: Infinity,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
+  } = useCollections();
+  const collections = { data: rawCollections || [] };
 
   // useEffect(() => {
   //     if (Array.isArray(collections.data)) {

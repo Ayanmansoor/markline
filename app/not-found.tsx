@@ -1,26 +1,10 @@
-'use client'
-import React from 'react'
-import Image from 'next/image'
-import ProductCardSkeleton from '@/components/Skeleton/ProductCardSkeleton'
-import CategoriesSection from '@/components/Common/CategoriesSection'
-import CarouselProduct from '@/components/Product/CarouselProduct'
-import { getAllProductsWithVariants } from '@/Supabase/SupabaseApi'
-import { useQuery } from 'react-query'
-import { NewProductProps } from '@/types/interfaces'
-function NotFound() {
+import React from 'react';
+import CategoriesSection from '@/components/Common/CategoriesSection';
+import CarouselProduct from '@/components/Product/CarouselProduct';
+import { getSuggestedProducts } from '@/Supabase/SupabaseApi';
 
-  const {
-    data: allproducts = { data: [] },
-    isLoading: isLoadingProducts,
-    isError: isErrorProducts,
-  } = useQuery<{ data: NewProductProps[] }>({
-    queryKey: ["products"],
-    queryFn: getAllProductsWithVariants,
-    staleTime: Infinity,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
+async function NotFound() {
+  const suggestedProducts = await getSuggestedProducts(5);
 
   return (
     <section className='w-full relative flex flex-col gap-5 '>
@@ -29,30 +13,13 @@ function NotFound() {
         <h1 className=' text-sm md:text-lg xl:text-2xl 2xl:text-3xl  font-medium text-primary text-center '>Oops Page Not Found</h1>
       </div>
 
-      {
-        isLoadingProducts ?
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 items-start justify-start gap-3 container px-5 md:px-10 lg:px-20 ">
-            <ProductCardSkeleton />
-            <ProductCardSkeleton />
-            <ProductCardSkeleton />
-            <ProductCardSkeleton />
-          </div>
-          :
-          allproducts.data.length > 0 ?
-            <CategoriesSection title={"You May Explore This"} url={'products/women'} urltext='products' >
-              <CarouselProduct url={'product'} product={allproducts.data.slice(0, 5)} productsCardCss=' h-[230px] object-cover  sm:h-[300px] md:h-[350px] lg:h-[400px]' />
-            </CategoriesSection >
-            :
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 items-start justify-start gap-3 container px-20 ">
-              <ProductCardSkeleton />
-              <ProductCardSkeleton />
-              <ProductCardSkeleton />
-              <ProductCardSkeleton />
-            </div>
-      }
-
+      {suggestedProducts.length > 0 && (
+        <CategoriesSection title={"You May Explore This"} url={'products/women'} urltext='products' >
+          <CarouselProduct url={'product'} product={suggestedProducts} productsCardCss=' h-[230px] object-cover  sm:h-[300px] md:h-[350px] lg:h-[400px]' />
+        </CategoriesSection>
+      )}
     </section>
-  )
+  );
 }
 
-export default NotFound
+export default NotFound;

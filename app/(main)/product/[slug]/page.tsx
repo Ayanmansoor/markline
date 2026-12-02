@@ -1,7 +1,7 @@
 import React from 'react'
 import ProductPage from '@/components/Pages/Product.page'
 
-import { getProductData } from '@/Supabase/SupabaseApi';
+import { getProductData, getRelatedProducts, getReviews } from '@/Supabase/SupabaseApi';
 import { safeJsonParse } from '@/lib/utils';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -84,6 +84,11 @@ async function page({ params }: { params: Promise<{ slug: string }> }) {
   if (!product) {
     notFound();
   }
+
+  const [relatedProducts, initialReviews] = await Promise.all([
+    getRelatedProducts(product, slug),
+    getReviews(product.id),
+  ]);
 
   const variant = product.product_variants?.[0];
 
@@ -195,7 +200,11 @@ async function page({ params }: { params: Promise<{ slug: string }> }) {
           __html: JSON.stringify([productSchema, breadcrumbSchema]),
         }}
       />
-      <ProductPage initialProduct={product} />
+      <ProductPage
+        initialProduct={product}
+        initialRelatedProducts={relatedProducts}
+        initialReviews={initialReviews}
+      />
     </>
   )
 }

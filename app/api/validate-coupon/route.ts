@@ -17,7 +17,69 @@ export async function POST(req: NextRequest) {
             .single();
 
         if (couponError || !coupon) {
-            return NextResponse.json({ valid: false, message: "Invalid coupon code" }, { status: 200 });
+            // Fallback: check public.discounts for COUPON discount_type
+            const { data: discountCoupon } = await mysupabase
+                .from("discounts")
+                .select("*")
+                .ilike("code", code.trim())
+                .maybeSingle();
+
+            if (!discountCoupon || (discountCoupon.discount_type && String(discountCoupon.discount_type).toUpperCase() !== "COUPON")) {
+                return NextResponse.json({ valid: false, message: "Invalid coupon code" }, { status: 200 });
+            }
+
+            if (discountCoupon.is_active === false) {
+                return NextResponse.json({ valid: false, message: "This coupon is inactive" }, { status: 200 });
+            }
+
+            const now = new Date();
+            if (discountCoupon.discount_start && new Date(discountCoupon.discount_start) > now) {
+                return NextResponse.json({ valid: false, message: "This coupon is not active yet" }, { status: 200 });
+            }
+            if (discountCoupon.discount_end && new Date(discountCoupon.discount_end) < now) {
+                return NextResponse.json({ valid: false, message: "This coupon has expired" }, { status: 200 });
+            }
+
+            const subtotalNum = Number(subtotal || 0);
+            if (discountCoupon.isMinimumRequirement && discountCoupon.purchase_amount && subtotalNum < Number(discountCoupon.purchase_amount)) {
+                return NextResponse.json({
+                    valid: false,
+                    message: `Minimum order amount of ₹${discountCoupon.purchase_amount} is required for this coupon.`
+                }, { status: 200 });
+            }
+
+            if (discountCoupon.limit_per_customer && userId) {
+                const { count: userCount } = await mysupabase
+                    .from("orders")
+                    .select("*", { count: "exact", head: true })
+                    .eq("user_id", userId)
+                    .eq("coupon_code", discountCoupon.code)
+                    .neq("payment_status", "FAILED");
+
+                if (userCount !== null && userCount >= Number(discountCoupon.limit_per_customer)) {
+                    return NextResponse.json({ valid: false, message: "You have exceeded the usage limit for this coupon" }, { status: 200 });
+                }
+            }
+
+            const val = Number(discountCoupon.discount_persent || 0);
+            const isPercent = discountCoupon.inPercent !== false;
+            const rawAmt = isPercent ? subtotalNum * (val / 100) : val;
+            const finalAmt = Math.min(subtotalNum, Math.round(rawAmt));
+
+            return NextResponse.json({
+                valid: true,
+                discountAmount: finalAmt,
+                coupon: {
+                    id: discountCoupon.discount_id,
+                    coupon_id: discountCoupon.discount_id,
+                    code: discountCoupon.code,
+                    title: discountCoupon.name,
+                    description: discountCoupon.name,
+                    discount_type: isPercent ? "PERCENTAGE" : "FLAT",
+                    discount_value: val,
+                    maximum_discount_amount: null,
+                }
+            }, { status: 200 });
         }
 
         // Check if active

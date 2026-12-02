@@ -21,9 +21,11 @@ import { safeJsonParse } from '@/lib/utils'
 
 interface ProductPageProps {
   initialProduct?: any;
+  initialRelatedProducts?: any[];
+  initialReviews?: any[];
 }
 
-function ProductPage({ initialProduct }: ProductPageProps) {
+function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }: ProductPageProps) {
 
   const [stringifyImages, setStringifyImages] = useState<any[]>([]); // default to empty array
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(); // initially null
@@ -80,6 +82,7 @@ function ProductPage({ initialProduct }: ProductPageProps) {
       productslug,
     ],
     queryFn: () => getRelatedProducts(product, productslug || ""),
+    initialData: initialRelatedProducts,
     enabled: !!product && !!productslug,
     staleTime: Infinity,
     refetchOnMount: false,
@@ -115,7 +118,7 @@ function ProductPage({ initialProduct }: ProductPageProps) {
                 </div>
                 {
                   selectedVariant &&
-                  <ProductAbout product={product} variant={selectedVariant} onVariantChange={(variant) => setSelectedVariant(variant)} />
+                  <ProductAbout product={product} variant={selectedVariant} initialReviews={initialReviews} onVariantChange={(variant) => setSelectedVariant(variant)} />
                 }
               </div> :
               <section className='container  h-[700px] '>
