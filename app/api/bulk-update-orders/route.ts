@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { verifyPaymentSignature, deductOrderStock } from "@/lib/razorpay";
-import { triggerCreatorOrderAttribution } from "@/lib/referrals";
+import { triggerCreatorOrderAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -102,7 +102,9 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        return NextResponse.json({ success: true, updated: updatedData[0] || updatedData, data: updatedData }, { status: 200 });
+        const response = NextResponse.json({ success: true, updated: updatedData[0] || updatedData, data: updatedData }, { status: 200 });
+        clearReferralVisitorCookie(response);
+        return response;
     }
     catch (error: any) {
         console.error("Server error in bulk-update-orders:", error);

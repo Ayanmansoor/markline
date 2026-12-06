@@ -7,7 +7,7 @@ import Discount from '../Discounts/Discount'
 import GridRroduct from '../Home/GridRroduct'
 import CarouselProduct from '../Product/CarouselProduct'
 import { useQuery } from 'react-query'
-import { getAllCollectionBanner, getAllTrendingProducts } from '@/Supabase/SupabaseApi'
+import { getAllBanner, getAllTrendingProducts } from '@/Supabase/SupabaseApi'
 import ProductCard from '../Common/ProductCard'
 import Image from 'next/image'
 
@@ -18,9 +18,9 @@ export interface TrendingPageProps {
 
 const TrendingPage: React.FC<TrendingPageProps> = ({ initialBanners, initialTrending }) => {
 
-    const { data: collectionBanner = initialBanners || [], isLoading: bannerloading, isError: bannererror } = useQuery({
-        queryKey: ["collectionBanner"],
-        queryFn: getAllCollectionBanner,
+    const { data: homeBanners = initialBanners || [], isLoading: bannerloading, isError: bannererror } = useQuery({
+        queryKey: ["homebanners"],
+        queryFn: getAllBanner,
         initialData: initialBanners,
         staleTime: Infinity,
         refetchOnMount: false,
@@ -44,8 +44,8 @@ const TrendingPage: React.FC<TrendingPageProps> = ({ initialBanners, initialTren
     return (
         <section className='realtive w-full bg-gray-50 h-auto'>
             {
-                collectionBanner &&
-                <Hero bannerImages={collectionBanner} css='  h-auto lg:[300px] lg:max-h-auto max-h-[300px] xl:h-[400px] 2xl:h-[100vh]' />
+                homeBanners && homeBanners.length > 0 &&
+                <Hero bannerImages={homeBanners} css='  h-auto lg:[300px] lg:max-h-auto max-h-[300px] xl:h-[400px] 2xl:h-[100vh]' />
             }
 
 

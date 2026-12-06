@@ -21,11 +21,16 @@ export function ReferralTracker() {
         rt,
         landing_url: window.location.href,
       }),
-    }).catch(() => {
-      // Never block storefront UX if tracking fails
-    });
+    })
+      .then((res) => {
+        if (res.ok && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("mkl-referral-updated"));
+        }
+      })
+      .catch(() => {
+        // Never block storefront UX if tracking fails
+      });
   }, [searchParams]);
 
   return null;
 }
-

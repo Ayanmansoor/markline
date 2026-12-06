@@ -52,7 +52,7 @@ function page() {
                 The product is unused, unworn, and in original condition
               </li>
               <li className="text-lg text-primary font-medium">
-                The claim is raised within <strong>7 days</strong> of delivery
+                The claim is raised within <strong>2 days</strong> of delivery
               </li>
               <li className="text-lg text-primary font-medium">
                 Clear photo or video evidence is provided
@@ -112,8 +112,7 @@ function page() {
                 Store credit or discount coupon
               </li>
               <li className="text-lg text-primary font-medium">
-                Refund to the original payment method (only if replacement or exchange
-                is not possible)
+                Refund of the product price only (shipping charges and taxes are non-refundable), processed after product inspection if replacement or exchange is not possible
               </li>
             </ul>
 
@@ -144,7 +143,7 @@ function page() {
                 Products that have been worn, washed, altered, or used
               </li>
               <li className="text-lg text-primary font-medium">
-                Claims raised after the 7-day eligibility period
+                Claims raised after the 2-day eligibility period
               </li>
               <li className="text-lg text-primary font-medium">
                 Claims without valid photo or video proof

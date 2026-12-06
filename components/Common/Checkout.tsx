@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CheckOutButton from './CheckoutButton';
-import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles } from 'lucide-react';
+import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles, Gift, AlertCircle } from 'lucide-react';
+import type { ActiveCreatorOffer } from '@/lib/referrals';
 import { useCartContext, newCartItem } from '@/Contexts/Cart.context';
 import { calculateVariantPrice } from '@/lib/pricing';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
@@ -14,6 +15,8 @@ interface CheckoutProps {
     totalMrp: number;
     totaldiscount: number;
     coupondiscount: number;
+    creatorOffer?: ActiveCreatorOffer | null;
+    creatorDiscount?: number;
     onlinePaymentDiscount?: number;
     onlinePaymentDiscountPercent?: number;
     shipping?: number;
@@ -54,6 +57,8 @@ function Checkout({
     totalMrp,
     totaldiscount,
     coupondiscount,
+    creatorOffer = null,
+    creatorDiscount = 0,
     onlinePaymentDiscount = 0,
     onlinePaymentDiscountPercent = 0,
     shipping = 0,
@@ -76,11 +81,22 @@ function Checkout({
 }: CheckoutProps) {
     const { cart, addToCart } = useCartContext();
     const [confettiTrigger, setConfettiTrigger] = useState(0);
+    const [showOnlineTierTable, setShowOnlineTierTable] = useState(false);
     const prevUnlockedRef = useRef<boolean | null>(null);
 
     const isFreeDeliveryUnlocked = Boolean(
         shippingEnabled && freeDeliveryEnabled && shipping === 0 && netSubtotal > 0
     );
+
+    const isCreatorDiscountApplied = Boolean(creatorOffer?.valid && creatorDiscount > 0);
+
+    useEffect(() => {
+        if (!isCreatorDiscountApplied || !creatorOffer?.code || typeof window === 'undefined') return;
+        const storageKey = `mkl_creator_confetti_${creatorOffer.code}`;
+        if (sessionStorage.getItem(storageKey)) return;
+        sessionStorage.setItem(storageKey, '1');
+        setConfettiTrigger((c) => c + 1);
+    }, [isCreatorDiscountApplied, creatorOffer?.code]);
 
     useEffect(() => {
         if (prevUnlockedRef.current === null) {
@@ -158,68 +174,107 @@ function Checkout({
     return (
         <div className='flex flex-col gap-2 relative'>
             <ConfettiBurst triggerKey={confettiTrigger} />
-            {/* Coupon Section */}
-            <div className="py-4 flex flex-col gap-3 bg-white rounded-2xl px-4 sm:px-5 border border-gray-300 shadow-sm overflow-hidden">
-                <span className="text-xs font-bold text-gray-500 tracking-wider flex items-center gap-1.5">
-                    <Tag size={12} /> Coupon Code
-                </span>
-
-                {!appliedCoupon ? (
-                    <div className="flex flex-col gap-2">
-                        <div className="relative flex items-center w-full">
-                            <input
-                                type="text"
-                                placeholder="Enter coupon code"
-                                value={couponCode || ''}
-                                onChange={(e) => setCouponCode?.(e.target.value.toUpperCase())}
-                                className="w-full pl-3.5 pr-20 sm:pr-24 py-2.5 bg-gray-50/60 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold uppercase focus:outline-none focus:ring-1.5 focus:ring-black focus:bg-white placeholder:text-gray-400 placeholder:normal-case transition-all disabled:opacity-60"
-                                disabled={isApplying}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        onApplyCoupon?.(couponCode || '');
-                                    }
-                                }}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => onApplyCoupon?.(couponCode || '')}
-                                disabled={isApplying || !couponCode?.trim()}
-                                className="absolute right-1 top-1 bottom-1 px-3.5 sm:px-4 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-zinc-800 transition-all disabled:bg-gray-200 disabled:text-gray-400 cursor-pointer disabled:cursor-not-allowed flex items-center justify-center shrink-0"
-                            >
-                                {isApplying ? (
-                                    <span className="flex items-center gap-1">
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        <span className="hidden sm:inline text-[10px]">Applying</span>
+            {/* Creator Audience Offer Card (matches Markline light coupon theme) */}
+            {creatorOffer && totalPrice > 0 && (
+                <div className="mb-1">
+                    {isCreatorDiscountApplied ? (
+                        <div className="py-3.5 px-4 sm:px-5 bg-white flex items-center justify-between gap-2 rounded-2xl border border-gray-300 shadow-3.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center shrink-0">
+                                    <Gift className="w-4 h-4 text-green-700" />
+                                </div>
+                                <div className="flex flex-col gap-0.5 min-w-0">
+                                    <span className="text-xs font-bold text-green-700 tracking-wide truncate">
+                                        {creatorOffer.code} Applied
                                     </span>
-                                ) : (
-                                    'Apply'
-                                )}
-                            </button>
+                                    <span className="text-[11px] text-green-600 font-medium">
+                                        Creator Audience Offer · Save {formatPrice(creatorDiscount)}
+                                    </span>
+                                </div>
+                            </div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider bg-green-100 text-green-700 px-2.5 py-1 rounded-full shrink-0">
+                                Auto Applied
+                            </span>
                         </div>
-                        {couponError && (
-                            <p className="text-xs text-red-500 font-medium mt-0.5">{couponError}</p>
+                    ) : creatorOffer.valid && creatorOffer.minimum_order_amount > netSubtotal ? (
+                        <div className="rounded-2xl border border-gray-300 bg-white px-4 py-3 text-xs text-gray-600 shadow-sm">
+                            Add <strong className="text-primary">{formatPrice(Math.ceil(creatorOffer.minimum_order_amount - netSubtotal))}</strong> more to unlock your creator offer (<strong className="text-green-700">{creatorOffer.code}</strong>).
+                        </div>
+                    ) : !creatorOffer.valid ? (
+                        <div className="rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-xs text-gray-500 shadow-sm">
+                            {creatorOffer.reason || 'Creator offer is no longer available.'}
+                        </div>
+                    ) : null}
+                </div>
+            )
+            }
+
+            {/* Coupon Section (Hidden when creator coupon is auto-applied to enforce 1 coupon per order) */}
+            {
+                !isCreatorDiscountApplied && (
+                    <div className="py-4 flex flex-col gap-3 bg-white rounded-2xl px-4 sm:px-5 border border-gray-300 shadow-sm overflow-hidden">
+                        <span className="text-xs font-bold text-gray-500 tracking-wider flex items-center gap-1.5">
+                            <Tag size={12} /> Coupon Code
+                        </span>
+
+                        {!appliedCoupon ? (
+                            <div className="flex flex-col gap-2">
+                                <div className="relative flex items-center w-full">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter coupon code"
+                                        value={couponCode || ''}
+                                        onChange={(e) => setCouponCode?.(e.target.value.toUpperCase())}
+                                        className="w-full pl-3.5 pr-20 sm:pr-24 py-2.5 bg-gray-50/60 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold uppercase focus:outline-none focus:ring-1.5 focus:ring-black focus:bg-white placeholder:text-gray-400 placeholder:normal-case transition-all disabled:opacity-60"
+                                        disabled={isApplying}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                onApplyCoupon?.(couponCode || '');
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => onApplyCoupon?.(couponCode || '')}
+                                        disabled={isApplying || !couponCode?.trim()}
+                                        className="absolute right-1 top-1 bottom-1 px-3.5 sm:px-4 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-zinc-800 transition-all disabled:bg-gray-200 disabled:text-gray-400 cursor-pointer disabled:cursor-not-allowed flex items-center justify-center shrink-0"
+                                    >
+                                        {isApplying ? (
+                                            <span className="flex items-center gap-1">
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                <span className="hidden sm:inline text-[10px]">Applying</span>
+                                            </span>
+                                        ) : (
+                                            'Apply'
+                                        )}
+                                    </button>
+                                </div>
+                                {couponError && (
+                                    <p className="text-xs text-red-500 font-medium mt-0.5">{couponError}</p>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="flex items-center justify-between bg-green-50/60 border border-green-100 rounded-xl p-3.5">
+                                <div className="flex flex-col gap-0.5">
+                                    <span className="text-xs font-bold text-green-700  tracking-wide">
+                                        {appliedCoupon.code} Applied
+                                    </span>
+                                    <span className="text-[10px] text-green-600 font-medium">
+                                        Save {formatPrice(appliedCoupon.discountAmount)} on this order
+                                    </span>
+                                </div>
+                                <button
+                                    onClick={onRemoveCoupon}
+                                    className="text-xs font-bold uppercase tracking-wider text-red-500 hover:text-red-600 px-2 py-1 transition-colors"
+                                >
+                                    Remove
+                                </button>
+                            </div>
                         )}
                     </div>
-                ) : (
-                    <div className="flex items-center justify-between bg-green-50/60 border border-green-100 rounded-xl p-3.5">
-                        <div className="flex flex-col gap-0.5">
-                            <span className="text-xs font-bold text-green-700  tracking-wide">
-                                {appliedCoupon.code} Applied
-                            </span>
-                            <span className="text-[10px] text-green-600 font-medium">
-                                Save {formatPrice(appliedCoupon.discountAmount)} on this order
-                            </span>
-                        </div>
-                        <button
-                            onClick={onRemoveCoupon}
-                            className="text-xs font-bold uppercase tracking-wider text-red-500 hover:text-red-600 px-2 py-1 transition-colors"
-                        >
-                            Remove
-                        </button>
-                    </div>
-                )}
-            </div>
+                )
+            }
             <section className="bg-white border border-gray-300 rounded-3xl p-6 lg:p-8 shadow-sm">
 
 
@@ -243,7 +298,16 @@ function Checkout({
                                 </div>
                             )}
 
-                            {coupondiscount > 0 && (
+                            {isCreatorDiscountApplied && (
+                                <div className="flex justify-between items-center group">
+                                    <span className="text-sm font-medium text-zinc-900 flex items-center gap-1.5">
+                                        <Gift size={14} className="text-amber-600" /> Creator Discount ({creatorOffer?.code})
+                                    </span>
+                                    <span className="text-sm font-bold text-green-600">-{formatPrice(creatorDiscount)}</span>
+                                </div>
+                            )}
+
+                            {!isCreatorDiscountApplied && coupondiscount > 0 && (
                                 <div className="flex justify-between items-center group">
                                     <span className="text-sm font-medium text-gray-500 flex items-center gap-1.5 group-hover:text-green-600 transition-colors">
                                         <Tag size={14} /> Coupon Discount
@@ -253,11 +317,56 @@ function Checkout({
                             )}
 
                             {onlinePaymentDiscount > 0 && (
-                                <div className="flex justify-between items-center group">
-                                    <span className="text-sm font-medium text-[#006663]">
-                                        Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}
-                                    </span>
-                                    <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)} on Pay Online</span>
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center group">
+                                        <span className="text-sm font-medium text-[#006663] inline-flex items-center gap-1.5">
+                                            <span>Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowOnlineTierTable((prev) => !prev)}
+                                                aria-label="View online payment flat discount tiers"
+                                                aria-expanded={showOnlineTierTable}
+                                                className="inline-flex items-center justify-center text-[#006663]/80 hover:text-[#004d4a] transition-colors cursor-pointer"
+                                            >
+                                                <AlertCircle className="w-3.5 h-3.5" />
+                                            </button>
+                                        </span>
+                                        <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)} on Pay Online</span>
+                                    </div>
+                                    {showOnlineTierTable && (
+                                        <div className="rounded-xl border border-teal-200 bg-white overflow-hidden text-xs">
+                                            <table className="w-full text-left border-collapse">
+                                                <thead>
+                                                    <tr className="bg-teal-50/80 text-[#004d4a] border-b border-teal-200/80">
+                                                        <th className="py-1.5 px-3 font-semibold">Order Value</th>
+                                                        <th className="py-1.5 px-3 font-semibold text-right">Pay Online Off</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-100">
+                                                    {[
+                                                        { label: 'Below ₹800', off: '₹20 flat off', active: netSubtotal < 800 },
+                                                        { label: '₹800 – ₹1,999', off: '₹30 flat off', active: netSubtotal >= 800 && netSubtotal < 2000 },
+                                                        { label: '₹2,000 & above', off: '₹100 flat off', active: netSubtotal >= 2000 },
+                                                    ].map((row) => (
+                                                        <tr
+                                                            key={row.label}
+                                                            className={row.active ? 'bg-teal-50/70 text-[#006663] font-semibold' : 'text-gray-600'}
+                                                        >
+                                                            <td className="py-1.5 px-3">
+                                                                {row.label}
+                                                                {row.active && (
+                                                                    <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#006663]">
+                                                                        (Current)
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 text-right">{row.off}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -319,6 +428,59 @@ function Checkout({
                                             </p>
                                         </div>
                                     )}
+                                    {netSubtotal > 0 && (() => {
+                                        const nextTarget = netSubtotal < 800 ? 800 : netSubtotal < 2000 ? 2000 : null;
+                                        const nextReward = netSubtotal < 800 ? 30 : netSubtotal < 2000 ? 100 : null;
+                                        const remaining = nextTarget ? Math.ceil(nextTarget - netSubtotal) : 0;
+                                        const progress = nextTarget
+                                            ? Math.min(100, Math.max(10, Math.round((netSubtotal / nextTarget) * 100)))
+                                            : 100;
+
+                                        return (
+                                            <div className="mt-1 rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 text-xs text-[#004d4a]">
+                                                        <Sparkles className="w-4 h-4 text-[#006663] shrink-0" />
+                                                        {nextTarget && nextReward ? (
+                                                            <span>
+                                                                Add <strong className="font-extrabold text-[#006663]">{formatPrice(remaining)}</strong> more &amp; Pay Online for <strong className="font-extrabold text-[#006663]">₹{nextReward} flat off</strong>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="font-bold text-[#006663]">
+                                                                Max Online Savings Unlocked! Save ₹100 flat on Pay Online
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowOnlineTierTable((prev) => !prev)}
+                                                            aria-label="Toggle online discount tier table"
+                                                            className="inline-flex items-center justify-center text-[#006663] hover:text-[#004d4a] transition-colors cursor-pointer"
+                                                        >
+                                                            <AlertCircle className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        {nextTarget && (
+                                                            <Link
+                                                                href="/products"
+                                                                className="text-[11px] font-bold text-[#006663] underline underline-offset-2 hover:text-black"
+                                                            >
+                                                                Browse
+                                                            </Link>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                {nextTarget && (
+                                                    <div className="w-full h-1.5 bg-teal-200/70 rounded-full overflow-hidden">
+                                                        <div
+                                                            className="h-full bg-[#006663] rounded-full transition-all duration-500"
+                                                            style={{ width: `${progress}%` }}
+                                                        />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
                                     {quickAddProduct && (() => {
                                         const qVariant = quickAddProduct.product_variants?.[0];
                                         const qPrice = calculateVariantPrice(qVariant, qVariant?.discounts).finalPrice;
@@ -386,7 +548,11 @@ function Checkout({
                                     type="button"
                                     className="w-full h-13 py-3 px-3 rounded-xl bg-[#006663] hover:bg-[#00524f] text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer"
                                 >
-                                    <span className="truncate">Pay Online & Get Extra 5% off</span>
+                                    <span className="truncate">
+                                        {onlinePaymentDiscount > 0
+                                            ? `Pay Online & Save ${formatPrice(onlinePaymentDiscount)}`
+                                            : "Pay Online"}
+                                    </span>
                                     <span className="flex items-center -space-x-1.5 shrink-0">
                                         <img
                                             src="/phone-pay.jpg"
@@ -432,7 +598,7 @@ function Checkout({
                     </div>
                 )}
             </section>
-        </div>
+        </div >
     );
 }
 

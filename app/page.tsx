@@ -55,21 +55,15 @@ export const metadata = mergeMetadata({
 });
 
 export default async function Home() {
-  // Fetch banners, promotional banners, collections, and product groups in parallel
+  // Fetch enabled HomeBanners, collections, and product groups in parallel
   const [
-    { data: homebanners = [] },
-    { data: promotionalBanners = [] },
+    { data: allHomeBanners = [] },
     { data: allcollection = [] },
     { data: groupOfProductsData = [] },
   ] = await Promise.all([
     mysupabase
       .from("HomeBanner")
-      .select("*")
-      .eq("isEnable", true),
-    mysupabase
-      .from("collectionBanner")
-      .select("*")
-      .eq("home_promotional", true)
+      .select("*, collection:collection_id(id, name, slug, gender)")
       .eq("isEnable", true),
     mysupabase
       .from("collection")
@@ -97,6 +91,10 @@ export default async function Home() {
       .order("index", { ascending: true }),
   ]);
 
+  const validHomeBanners = (allHomeBanners || []).filter((b: any) => Boolean(b?.image_url));
+  const homebanners = validHomeBanners.filter((b: any) => b.is_promotion !== true);
+  const promotionalBanners = validHomeBanners.filter((b: any) => b.is_promotion === true);
+
   const activeGroupOfProductsData = groupOfProductsData
     ? groupOfProductsData.filter((item: any) => item.isActive !== false)
     : [];
@@ -106,8 +104,8 @@ export default async function Home() {
   return (
     <>
       <HomePage
-        initialBanners={homebanners || []}
-        initialPromotionalBanners={promotionalBanners || []}
+        initialBanners={homebanners}
+        initialPromotionalBanners={promotionalBanners}
         initialCollections={allcollection || []}
         initialGroupOfProducts={initialGroupOfProducts}
       />

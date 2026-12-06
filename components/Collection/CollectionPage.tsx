@@ -43,9 +43,13 @@ import { selectColorAndSizesProps } from "../Products/Products.page";
 import MiniCollectionCard from "../Home/MiniCellectionCard";
 import { safeJsonParse } from "@/lib/utils";
 
+import Hero from "../Common/Hero";
+import { HomeBannerProps } from "@/types/interfaces";
+
 export interface CategoryL2pageProps {
   initialProducts?: NewProductProps[];
   initialCollections?: { data: any[] };
+  initialBanners?: HomeBannerProps[];
   totalCount: number;
   currentPage: number;
   pageSize: number;
@@ -54,6 +58,7 @@ export interface CategoryL2pageProps {
 function CategoryL2page({
   initialProducts,
   initialCollections,
+  initialBanners,
   totalCount,
   currentPage,
   pageSize,
@@ -236,7 +241,9 @@ function CategoryL2page({
 
   return (
     <>
-      {/* <L2Banner data={HomeBanner} />/ */}
+      {initialBanners && initialBanners.length > 0 && (
+        <Hero bannerImages={initialBanners} css="h-[240px] sm:h-[360px] mb-4" />
+      )}
 
       <Breadcrumb className="w-full relative  px-2 lg:px-10 xl:px-20 2xl:px-40">
         <BreadcrumbList className="w-full relative h-auto flex items-center py-2 rounded-lg px-2 ">
@@ -469,14 +476,8 @@ function CategoryL2page({
             <p className="text-base font-semibold text-primary">Shop Shoes By Gender</p>
 
             <div className="w-full flex flex-wrap items-center gap-2">
-              <Link href="/collections/men" className="text-xs sm:text-sm font-semibold text-orange-600 border-l px-3 border-primary">
-                Men Shoes
-              </Link>
-              <Link href="/collections/women" className="text-xs sm:text-sm font-semibold text-orange-600 border-l px-3 border-primary">
+              <Link href="/collections/women" className="text-xs sm:text-sm font-semibold text-orange-600 px-3 border-primary">
                 Women Shoes
-              </Link>
-              <Link href="/collections/kids" className="text-xs sm:text-sm font-semibold text-orange-600 border-l px-3 border-primary">
-                Kids Shoes
               </Link>
             </div>
           </div>

@@ -54,14 +54,8 @@ function LeatestCollection({ url }: { url: string }) {
                         </Link>
                     </SwiperSlide>
 
-                    <SwiperSlide className='max-w-full relative h-full    px-1'>
-                        <Link href={'/collections/men'} className='w-full relative h-full '>
-                            <video src="/men-product.mp4" className='w-full relative h-full object-contain object-bottom' autoPlay loop muted ></video>
-                        </Link>
-                    </SwiperSlide>
                     <SwiperSlide className='max-w-full relative h-full  px-1 hidden md:block '>
                         <Link href={'/collections/women'} className='w-full relative h-full '>
-
                             <video src="/advertise-one.mp4" className='w-full relative h-full object-contain object-bottom' autoPlay loop muted ></video>
                         </Link>
                     </SwiperSlide>

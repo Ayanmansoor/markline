@@ -506,7 +506,7 @@ export default function ProductQuickViewDialog({
               </div>
               <div className="flex items-center gap-1.5">
                 <RefreshCcw className="w-3 h-3 lg:w-4 lg:h-4 text-zinc-700 shrink-0" />
-                <span className=" text-xs lg:text-sm">7-Day Return</span>
+                <span className=" text-xs lg:text-sm">2-Day Return</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3 h-3 lg:w-4 lg:h-4 text-zinc-700 shrink-0" />

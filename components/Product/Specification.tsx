@@ -58,17 +58,16 @@ function Specification({ product }: ProductsDataProps) {
 
 
                             <span className='flex items-center justify-start gap-3'>
-                                <ArrowLeftRight size={20} className='text-gray-700' /> 15-Day Return Policy
+                                <ArrowLeftRight size={20} className='text-gray-700' /> 2-Day Return Policy
                             </span>
                         </AccordionTrigger>
 
                         <AccordionContent className="px-2 text-xs sm:text-sm text-primary space-y-2">
                             <ul className="list-disc pl-4 space-y-1">
-                                <li>Return within 15 days of delivery</li>
-                                <li>Item must be unused with original tags</li>
-                                <li>Sale items, shoes, bags & accessories (except belts) are non-returnable</li>
-                                <li>No exchanges — place a new order if needed</li>
-                                <li>Refund processed after product inspection</li>
+                                <li>Return or exchange within 2 days of delivery</li>
+                                <li>Eligible only for defective product, wrong product, or size issue</li>
+                                <li>Item must be unused with original tags &amp; packaging</li>
+                                <li>Refund processed after product inspection (product price only; shipping &amp; tax non-refundable)</li>
                             </ul>
                         </AccordionContent>
                     </AccordionItem>
@@ -155,14 +154,7 @@ function Specification({ product }: ProductsDataProps) {
                                 <li>Replace worn-out heel caps promptly.</li>
                             </ul>
 
-                            <h3 className=' text-xs sm:text-sm md:text-lg font-medium text-primary'>6. For Kids’ Shoes</h3>
-                            <ul className='text-xs sm:text-sm md:text-lg font-medium text-primary'>
-                                <li>Use child-safe wipes or damp cloth to clean.</li>
-                                <li>Regularly inspect for wear and support.</li>
-                                <li>Clean weekly to maintain hygiene.</li>
-                            </ul>
-
-                            <h3 className=' text-xs sm:text-sm md:text-lg font-medium text-primary'>7. Odor & Freshness Maintenance</h3>
+                            <h3 className=' text-xs sm:text-sm md:text-lg font-medium text-primary'>6. Odor & Freshness Maintenance</h3>
                             <ul className='text-xs sm:text-sm md:text-lg font-medium text-primary'>
                                 <li>Use silica gel or natural deodorizers to absorb moisture.</li>
                                 <li>Allow shoes to breathe after each wear.</li>
@@ -176,7 +168,7 @@ function Specification({ product }: ProductsDataProps) {
                                 <li>Clean or replace laces regularly for a fresh look.</li>
                             </ul>
 
-                            <p><strong>Why Footwear Care Matters:</strong> Proper care extends shoe life, maintains style, and ensures foot health. Whether it’s women’s sandals, heels, kids’ sneakers, or men’s loafers – take care of your steps with Markline.</p>
+                            <p><strong>Why Footwear Care Matters:</strong> Proper care extends shoe life, maintains style, and ensures foot health. Whether it’s women’s sandals, block heels, wedges, or mules – take care of your steps with Markline.</p>
                         </AccordionContent>
                     </AccordionItem>
 

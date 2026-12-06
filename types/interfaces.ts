@@ -1,6 +1,28 @@
 import { selectColorAndSizesProps } from "@/components/Products/Products.page";
 import React, { JSX } from "react";
 
+export interface HomeBannerCollectionRef {
+  id: number | string;
+  name?: string | null;
+  slug?: string | null;
+  gender?: string | null;
+}
+
+export interface HomeBannerProps {
+  id: number | string;
+  created_at?: string;
+  image_url: string | null;
+  name?: string | null;
+  url?: string | null;
+  slug?: string | null;
+  isMobile?: boolean | null;
+  isEnable: boolean;
+  Is_multiple?: string | null;
+  is_promotion?: boolean | null;
+  collection_id?: number | string | null;
+  collection?: HomeBannerCollectionRef | null;
+}
+
 export interface Images {
   url: string;
   image_url: string;
@@ -310,7 +332,7 @@ export interface SecondHeroProps {
 }
 
 export interface HeroData {
-  bannerImages: homeBannervalue[];
+  bannerImages: (HomeBannerProps | homeBannervalue)[];
   css?: string;
 }
 export interface BuyDailogProps {

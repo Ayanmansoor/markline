@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
-import { triggerCreatorOrderAttribution } from "@/lib/referrals";
+import { triggerCreatorOrderAttribution, resolveActiveCreatorAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -115,17 +115,6 @@ export async function POST(req: NextRequest) {
             dbVariants = data || [];
         }
 
-        let dbCoupon = null;
-        if (orderHeader.coupon_code) {
-            const { data } = await mysupabase
-                .from("coupons")
-                .select("*")
-                .ilike("code", orderHeader.coupon_code.trim())
-                .eq("is_active", true)
-                .single();
-            dbCoupon = data;
-        }
-
         let serverSubtotal = 0;
         let serverDiscountAmount = 0;
         const validatedItems = itemsToInsert.map(item => {
@@ -155,22 +144,41 @@ export async function POST(req: NextRequest) {
             };
         });
 
-        let couponDiscount = 0;
-        if (dbCoupon) {
-            const couponVal = Number((dbCoupon as any).discount_value || 0);
-            const type = String((dbCoupon as any).discount_type || '').toUpperCase();
-            const isPercent = type === 'PERCENTAGE' || type === 'PERCENT';
+        const visitorToken = req.cookies.get("mkl_ref_visitor")?.value;
+        const creatorAttribution = await resolveActiveCreatorAttribution(visitorToken, orderHeader.user_id);
 
-            if (isPercent) {
-                couponDiscount = serverSubtotal * (couponVal / 100);
-                const maxDiscount = Number((dbCoupon as any).maximum_discount_amount || 0);
-                if (maxDiscount > 0 && couponDiscount > maxDiscount) {
-                    couponDiscount = maxDiscount;
-                }
-            } else {
-                couponDiscount = couponVal;
+        let appliedCouponCode: string | null = null;
+        let couponDiscount = 0;
+
+        // 1. Auto-apply valid CREATOR audience coupon if eligible (1 coupon per order)
+        if (creatorAttribution?.isCouponValid && creatorAttribution.coupon) {
+            const creatorAmt = computeCouponDiscount(serverSubtotal, creatorAttribution.coupon);
+            if (creatorAmt > 0) {
+                couponDiscount = creatorAmt;
+                appliedCouponCode = creatorAttribution.coupon.code;
             }
-            couponDiscount = Math.min(couponDiscount, serverSubtotal);
+        }
+
+        // 2. Otherwise validate manually entered PUBLIC coupon
+        if (!appliedCouponCode && orderHeader.coupon_code) {
+            const { data: pubCoupon } = await mysupabase
+                .from("coupons")
+                .select("*")
+                .ilike("code", orderHeader.coupon_code.trim())
+                .eq("is_active", true)
+                .maybeSingle();
+
+            if (
+                pubCoupon &&
+                String(pubCoupon.coupon_type || "PUBLIC").toUpperCase() !== "CREATOR" &&
+                (!pubCoupon.starts_at || new Date(pubCoupon.starts_at) <= new Date()) &&
+                (!pubCoupon.expires_at || new Date(pubCoupon.expires_at) >= new Date())
+            ) {
+                couponDiscount = computeCouponDiscount(serverSubtotal, pubCoupon);
+                if (couponDiscount > 0) {
+                    appliedCouponCode = pubCoupon.code;
+                }
+            }
         }
 
         const netAfterCoupon = Math.max(0, serverSubtotal - couponDiscount);
@@ -200,6 +208,7 @@ export async function POST(req: NextRequest) {
         orderHeader.shipping_charge = serverShippingCharge;
         orderHeader.tax_amount = serverTaxAmount;
         orderHeader.grand_total = serverGrandTotal;
+        orderHeader.coupon_code = appliedCouponCode;
 
         // 4. Insert Header into `orders` Table
         const { data: createdOrder, error: orderError } = await mysupabase
@@ -247,7 +256,11 @@ export async function POST(req: NextRequest) {
             order_items: insertedItems
         };
 
-        return NextResponse.json({ success: true, data: fullOrder }, { status: 200 });
+        const response = NextResponse.json({ success: true, data: fullOrder }, { status: 200 });
+        if (orderHeader.order_mode === "CASH") {
+            clearReferralVisitorCookie(response);
+        }
+        return response;
 
     } catch (error: any) {
         console.error("Server error placing order:", error);

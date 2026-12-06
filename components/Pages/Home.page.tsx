@@ -9,6 +9,7 @@ import Hero from "../Common/Hero";
 import CategoriesSection from "../Common/CategoriesSection";
 import Discount from "../Discounts/Discount";
 import LeatestCollection from "../Collections/LeatestCollection";
+import TrustBadgesBar from "../Home/TrustBadgesBar";
 import ProductCardSkeleton from "../Skeleton/ProductCardSkeleton";
 import MainCollections from "../Home/MainCollections";
 import "swiper/css";
@@ -19,7 +20,7 @@ import {
   getAllCollections,
   fetchGroupOfProducts,
   getAllCollectionsBaseOnType,
-  getPromotionalCollectionBanners,
+  getPromotionalBanners,
 } from "@/Supabase/SupabaseApi";
 import CarouselProduct from "../Product/CarouselProduct";
 import MiniCollectionCard from "../Home/MiniCellectionCard";
@@ -38,7 +39,7 @@ import "swiper/css/pagination";
 import { Autoplay, Pagination } from "swiper/modules";
 
 import { motion, Variants } from "framer-motion";
-import { getCloudflareImageUrl, safeJsonParse } from "@/lib/utils";
+import { getCloudflareImageUrl, safeJsonParse, resolveBannerHref, isExternalHref } from "@/lib/utils";
 
 interface HomePageProps {
   initialBanners?: any;
@@ -65,8 +66,8 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
   });
 
   const { data: promotionalBanners = [] } = useQuery<any>({
-    queryKey: ["promotionalCollectionBanners"],
-    queryFn: getPromotionalCollectionBanners,
+    queryKey: ["homePromotionalBanners"],
+    queryFn: getPromotionalBanners,
     initialData: initialPromotionalBanners,
     staleTime: 1000 * 60 * 60 * 24 * 2, // 2 days
     refetchOnMount: false,
@@ -111,7 +112,7 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
 
   const activeHomeBanners = useMemo(() => {
     return Array.isArray(homebanners)
-      ? homebanners.filter((b: any) => b.isEnable !== false)
+      ? homebanners.filter((b: any) => b.isEnable !== false && b.is_promotion !== true && Boolean(b.image_url))
       : [];
   }, [homebanners]);
 
@@ -130,7 +131,7 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
 
   const promotionalSlots = useMemo(() => {
     const rawList = Array.isArray(promotionalBanners)
-      ? promotionalBanners.filter((b: any) => b && b.isEnable !== false)
+      ? promotionalBanners.filter((b: any) => b && b.isEnable !== false && b.is_promotion === true && Boolean(b.image_url))
       : [];
 
     const multipleList: BannerCardItem[] = [];
@@ -203,84 +204,105 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
     return slots;
   }, [promotionalBanners]);
 
-  const desktopBanners = useMemo(() => {
-    return Array.isArray(promotionalBanners)
-      ? promotionalBanners.filter((b: any) => !b.isMobile && b.isEnable !== false)
-      : [];
-  }, [promotionalBanners]);
-
-  const mobileBanners = useMemo(() => {
-    return Array.isArray(promotionalBanners)
-      ? promotionalBanners.filter((b: any) => b.isMobile && b.isEnable !== false)
-      : [];
-  }, [promotionalBanners]);
-
   const renderBannerSlot = (slotIndex: number) => {
     const slot = promotionalSlots[slotIndex];
+    if (!slot) return null;
 
     // 1. If MULTIPLE -> Render 3-image grid layout
-    if (slot && slot.type === "MULTIPLE" && slot.items && slot.items.length > 0) {
+    if (slot.type === "MULTIPLE" && slot.items && slot.items.length > 0) {
       const items = slot.items.slice(0, 3);
 
       return (
         <div className="w-full relative py-3 md:py-6  px-3 sm:px-5 lg:px-10 xl:px-20 2xl:px-40">
           {/* 2-Column Grid on Mobile (2 side-by-side on top, 1 on bottom) & 3-Column Grid on Desktop */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4 lg:gap-6 w-full">
-            {items.map((item, idx) => (
-              <Link
-                key={idx}
-                href={item.url || "#"}
-                className={`group relative block overflow-hidden rounded-md bg-[#f8f8f8] border border-gray-200/80 shadow-sm hover:shadow-md transition-all duration-300 ${
-                  idx === 2
-                    ? "col-span-2 md:col-span-1 aspect-[3/4] sm:aspect-[16/9] md:aspect-[4/5]"
-                    : "aspect-[3/4] sm:aspect-[4/5]"
-                }`}
-              >
+            {items.map((item, idx) => {
+              const href = resolveBannerHref(item);
+              const external = href ? isExternalHref(href) : false;
+              const cardClass = `group relative block overflow-hidden rounded-md bg-[#f8f8f8] border border-gray-200/80 shadow-sm hover:shadow-md transition-all duration-300 ${
+                idx === 2
+                  ? "col-span-2 md:col-span-1 aspect-[3/4] sm:aspect-[16/9] md:aspect-[4/5]"
+                  : "aspect-[3/4] sm:aspect-[4/5]"
+              }`;
+              const imgNode = (
                 <img
                   src={getCloudflareImageUrl(item.image_url)}
                   alt={item.name || `Promotional Collection ${idx + 1}`}
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   loading="lazy"
                 />
-              </Link>
-            ))}
+              );
+
+              if (!href) {
+                return (
+                  <div key={idx} className={cardClass}>
+                    {imgNode}
+                  </div>
+                );
+              }
+
+              return external ? (
+                <a
+                  key={idx}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cardClass}
+                >
+                  {imgNode}
+                </a>
+              ) : (
+                <Link key={idx} href={href} className={cardClass}>
+                  {imgNode}
+                </Link>
+              );
+            })}
           </div>
         </div>
       );
     }
 
-    // 2. SINGLE Banner (or fallback to slot/legacy arrays)
-    const desktopBanner = slot?.desktopBanner || desktopBanners[slotIndex];
-    const mobileBanner = slot?.mobileBanner || mobileBanners[slotIndex];
+    // 2. SINGLE Banner
+    const desktopBanner = slot.desktopBanner;
+    const mobileBanner = slot.mobileBanner;
 
     if (!desktopBanner && !mobileBanner) return null;
+
+    const desktopHref = desktopBanner ? resolveBannerHref(desktopBanner) : null;
+    const desktopExternal = desktopHref ? isExternalHref(desktopHref) : false;
+    const mobileHref = mobileBanner ? resolveBannerHref(mobileBanner) : null;
+    const mobileExternal = mobileHref ? isExternalHref(mobileHref) : false;
+
+    const renderSinglePromo = (banner: any, href: string | null, external: boolean, aspectClass: string, altFallback: string) => {
+      const inner = (
+        <div className={`relative w-full ${aspectClass} overflow-hidden ${href ? "cursor-pointer hover:opacity-95" : ""} transition-opacity`}>
+          <img
+            src={getCloudflareImageUrl(banner.image_url)}
+            alt={banner.name || altFallback}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      );
+      if (!href) return inner;
+      return external ? (
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          {inner}
+        </a>
+      ) : (
+        <Link href={href}>{inner}</Link>
+      );
+    };
 
     return (
       <div className="w-full relative py-2 my-4">
         {desktopBanner && (
           <div className="hidden min-[701px]:block w-full">
-            <Link href={desktopBanner.url || "#"}>
-              <div className="relative w-full aspect-[21/9] max-h-[560px] lg:max-h-[690px] overflow-hidden cursor-pointer hover:opacity-95 transition-opacity">
-                <img
-                  src={getCloudflareImageUrl(desktopBanner.image_url)}
-                  alt={desktopBanner.name || `Promo Banner`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </Link>
+            {renderSinglePromo(desktopBanner, desktopHref, desktopExternal, "aspect-[21/9] max-h-[560px] lg:max-h-[690px]", "Promo Banner")}
           </div>
         )}
         {mobileBanner && (
           <div className="block min-[701px]:hidden w-full">
-            <Link href={mobileBanner.url || "#"}>
-              <div className="relative w-full aspect-[4/3] max-h-[380px] overflow-hidden cursor-pointer hover:opacity-95 transition-opacity">
-                <img
-                  src={getCloudflareImageUrl(mobileBanner.image_url)}
-                  alt={mobileBanner.name || `Mobile Promo Banner`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </Link>
+            {renderSinglePromo(mobileBanner, mobileHref, mobileExternal, "aspect-[4/3] max-h-[380px]", "Mobile Promo Banner")}
           </div>
         )}
       </div>
@@ -290,21 +312,10 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
 
   const categories = [
     {
-      name: "Men",
-      link: "/collections/men",
-      img: "/men-collection-image.png",
-    },
-    {
       name: "Women",
       link: "/collections/women",
       img: "/women-product-image.png",
     },
-    {
-      name: "Kids",
-      link: "/collections/kids",
-      img: "/kid-collection-image.png",
-    },
-
   ];
 
   const fadeInVariants: Variants = {
@@ -500,6 +511,8 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
       >
         <LeatestCollection url={"collections"} />
       </motion.div>
+
+      <TrustBadgesBar />
     </>
   );
 }

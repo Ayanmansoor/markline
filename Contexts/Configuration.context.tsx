@@ -1,9 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, ReactNode } from 'react';
 import { useQuery } from 'react-query';
 import { getStoreConfiguration, getActiveDiscounts } from '@/Supabase/SupabaseApi';
 import { DiscountRecord } from '@/lib/pricing';
+import type { ActiveCreatorOffer } from '@/lib/referrals';
 
 export interface StoreConfiguration {
   id: number;
@@ -36,6 +37,7 @@ const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
 interface ConfigurationContextType {
   configuration: StoreConfiguration;
   discounts: DiscountRecord[];
+  creatorOffer: ActiveCreatorOffer | null;
   isLoading: boolean;
   isError: boolean;
   refetch: () => void;
@@ -44,6 +46,7 @@ interface ConfigurationContextType {
 const ConfigurationContext = createContext<ConfigurationContextType>({
   configuration: DEFAULT_CONFIGURATION,
   discounts: [],
+  creatorOffer: null,
   isLoading: false,
   isError: false,
   refetch: () => {},
@@ -84,11 +87,35 @@ export const ConfigurationProvider = ({
     refetchOnReconnect: false,
   });
 
+  const { data: creatorOfferData, refetch: refetchCreatorOffer } = useQuery<{
+    hasAttribution: boolean;
+    creatorOffer: ActiveCreatorOffer | null;
+  }>({
+    queryKey: ['creator_active_offer'],
+    queryFn: async () => {
+      const res = await fetch('/api/referrals/active-offer', { credentials: 'include' });
+      if (!res.ok) return { hasAttribution: false, creatorOffer: null };
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  useEffect(() => {
+    const onReferralUpdated = () => {
+      refetchCreatorOffer();
+    };
+    window.addEventListener('mkl-referral-updated', onReferralUpdated);
+    return () => window.removeEventListener('mkl-referral-updated', onReferralUpdated);
+  }, [refetchCreatorOffer]);
+
   const configuration = data || initialConfiguration || DEFAULT_CONFIGURATION;
+  const creatorOffer = creatorOfferData?.creatorOffer || null;
 
   return (
     <ConfigurationContext.Provider
-      value={{ configuration, discounts, isLoading, isError, refetch }}
+      value={{ configuration, discounts, creatorOffer, isLoading, isError, refetch }}
     >
       {children}
     </ConfigurationContext.Provider>
@@ -97,4 +124,5 @@ export const ConfigurationProvider = ({
 
 export const useConfiguration = () => useContext(ConfigurationContext);
 export const useDiscounts = () => useContext(ConfigurationContext).discounts;
+export const useCreatorOffer = () => useContext(ConfigurationContext).creatorOffer;
 

@@ -155,7 +155,7 @@ const NewArrival: React.FC<NewArrivalProps> = ({ initialProducts }) => {
           </div>
           <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-slate-300 p-1">
             <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
-            <span className="truncate">7-Day Easy Exchange</span>
+            <span className="truncate">2-Day Return &amp; Exchange</span>
           </div>
           <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-slate-300 p-1">
             <Gem className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />

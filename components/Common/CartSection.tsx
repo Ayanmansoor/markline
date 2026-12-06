@@ -13,7 +13,7 @@ import { useConfiguration } from '@/Contexts/Configuration.context'
 import Checkout from './Checkout'
 import { mysupabase } from '@/Supabase/SupabaseConfig'
 import axios from 'axios'
-import { calculateOrderTotals, getBestOnlinePaymentDiscount } from '@/lib/pricing'
+import { calculateOrderTotals, getBestOnlinePaymentDiscount, computeCouponDiscount } from '@/lib/pricing'
 
 const formatPrice = (price: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -35,7 +35,7 @@ const calculateDiscountedPrice = (price: number, discountPercent: number) => {
 function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) {
     const { cart, clearCart } = useCartContext()
     const { user: currentUser } = useAuth()
-    const { configuration, discounts } = useConfiguration()
+    const { configuration, discounts, creatorOffer } = useConfiguration()
     const [loading, setLoading] = useState(true)
     const [couponCode, setCouponCode] = useState<string>('')
     const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -56,11 +56,21 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
         grandTotal,
         onlinePaymentDiscount,
         onlinePaymentDiscountPercent,
+        creatorDiscount,
     } = useMemo(() => {
-        const pricingCoupon = appliedCoupon
-            ? { discount_value: appliedCoupon.discountAmount, discount_type: 'FLAT' }
-            : null;
-        const totals = calculateOrderTotals(cart, pricingCoupon, configuration);
+        const baseTotals = calculateOrderTotals(cart, null, configuration);
+        const creatorAmt = creatorOffer?.valid
+            ? computeCouponDiscount(baseTotals.subtotal, creatorOffer)
+            : 0;
+
+        // Mutually exclusive: creator coupon takes precedence when active & eligible
+        const activeCouponForTotals = creatorAmt > 0
+            ? { discount_value: creatorAmt, discount_type: 'FLAT' }
+            : (appliedCoupon
+                ? { discount_value: appliedCoupon.discountAmount, discount_type: 'FLAT' }
+                : null);
+
+        const totals = calculateOrderTotals(cart, activeCouponForTotals, configuration);
         const netAfterCoupon = Math.max(0, totals.subtotal - totals.couponDiscount);
         const totalQty = cart.reduce((acc, item) => acc + Number(item.quantity || 1), 0);
         const onlineOffer = getBestOnlinePaymentDiscount(discounts, netAfterCoupon, 'ONLINE', totalQty);
@@ -74,8 +84,9 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
             grandTotal: Math.round(totals.grandTotal),
             onlinePaymentDiscount: onlineOffer.amount,
             onlinePaymentDiscountPercent: onlineOffer.percent,
+            creatorDiscount: creatorAmt,
         };
-    }, [cart, appliedCoupon, configuration, discounts]);
+    }, [cart, appliedCoupon, configuration, discounts, creatorOffer]);
 
     const handleApplyCoupon = async (codeToApply: string) => {
         if (!codeToApply.trim()) return;
@@ -256,8 +267,8 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                                 <RotateCcw className='text-primary' size={24} strokeWidth={1.5} />
                             </div>
                             <div>
-                                <h4 className='text-sm font-bold text-primary  tracking-tight'>Easy Returns</h4>
-                                <p className='text-xs text-gray-500 mt-1 leading-relaxed'>Hassle-free 14-day return policy for peace of mind.</p>
+                                <h4 className='text-sm font-bold text-primary  tracking-tight'>2-Day Returns</h4>
+                                <p className='text-xs text-gray-500 mt-1 leading-relaxed'>Defective, wrong item, or size issue within 2 days of delivery.</p>
                             </div>
                         </div>
                         <div className='flex items-start gap-4'>
@@ -283,7 +294,9 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                             totalMrp={totalOriginalPrice}
                             totaldiscount={totalDiscountAmount}
                             totalPrice={grandTotal}
-                            coupondiscount={appliedCoupon ? appliedCoupon.discountAmount : 0}
+                            coupondiscount={creatorDiscount > 0 ? 0 : (appliedCoupon ? appliedCoupon.discountAmount : 0)}
+                            creatorOffer={creatorOffer}
+                            creatorDiscount={creatorDiscount}
                             onlinePaymentDiscount={onlinePaymentDiscount}
                             onlinePaymentDiscountPercent={onlinePaymentDiscountPercent}
                             shipping={shippingCharge}
@@ -294,7 +307,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                             freeDeliveryEnabled={configuration.free_delivery_enabled}
                             freeDeliveryMinAmount={Number(configuration.free_delivery_min_amount || 0)}
                             configuredShippingCharge={Number(configuration.shipping_charge || 0)}
-                            netSubtotal={Math.max(0, finalCartTotal - (appliedCoupon ? appliedCoupon.discountAmount : 0))}
+                            netSubtotal={Math.max(0, finalCartTotal - (creatorDiscount > 0 ? creatorDiscount : (appliedCoupon ? appliedCoupon.discountAmount : 0)))}
                             suggestedProducts={suggestedProducts}
                             appliedCoupon={appliedCoupon}
                             couponCode={couponCode}
@@ -314,7 +327,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                         </div>
                         <div className='flex items-center gap-4'>
                             <RotateCcw className='text-primary' size={20} />
-                            <span className='text-xs font-bold  tracking-tight'>14-Day Hassle-Free Returns</span>
+                            <span className='text-xs font-bold  tracking-tight'>2-Day Returns (Defect / Wrong / Size)</span>
                         </div>
                         <div className='flex items-center gap-4'>
                             <CreditCard className='text-primary' size={20} />

@@ -229,10 +229,7 @@ function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }:
         <div className='w-full relative h-auto flex flex-col gap-4'>
           <p className='text-base font-medium text-primary'>Shop Shoes By Gender</p>
           <div className='w-full relative h-auto flex flex-wrap items-center gap-2'>
-            <Link href={'/collections/men'} className='text-sm font-medium text-orange-600 border-r border-l px-3 border-primary'>Men Shoes</Link>
             <Link href={'/collections/women'} className='text-sm font-medium text-orange-600 border-r border-l px-3 border-primary'>Women Shoes</Link>
-            <Link href={'/collections/kids'} className='text-sm font-medium text-orange-600 border-r border-l px-3 border-primary'>Kids Shoes</Link>
-            <Link href={'/collections/girls'} className='text-sm font-medium text-orange-600 border-r border-l px-3 border-primary'>Girls Shoes</Link>
           </div>
         </div>
 

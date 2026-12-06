@@ -11,7 +11,7 @@ import 'swiper/css/autoplay'
 
 import { Autoplay, Pagination } from 'swiper/modules'
 import { HeroData } from '@/types/interfaces'
-import { getCloudflareImageUrl } from '@/lib/utils'
+import { getCloudflareImageUrl, resolveBannerHref, isExternalHref } from '@/lib/utils'
 
 function Hero({ bannerImages, css }: HeroData) {
     const [isMobile, setIsMobile] = useState(false)
@@ -25,15 +25,22 @@ function Hero({ bannerImages, css }: HeroData) {
     }, [])
 
 
+    const enabledBanners = (bannerImages || []).filter(
+        (banner) =>
+            banner &&
+            ('isEnable' in banner ? banner.isEnable !== false : true) &&
+            Boolean(banner.image_url)
+    );
+
     // Filter images based on device type
-    let filteredBanners = (bannerImages || []).filter((banner: any) => {
+    let filteredBanners = enabledBanners.filter((banner: any) => {
         const flag = banner?.isMobile ?? banner?.is_mobile;
         return flag === isMobile;
     });
 
     // Fallback: If no banners match the current device type but there are banners, show them all anyway
-    if (filteredBanners.length === 0 && (bannerImages || []).length > 0) {
-        filteredBanners = bannerImages || [];
+    if (filteredBanners.length === 0 && enabledBanners.length > 0) {
+        filteredBanners = enabledBanners;
     }
 
     return (
@@ -53,22 +60,36 @@ function Hero({ bannerImages, css }: HeroData) {
                 className="mySwiper h-full w-full relative "
             >
                 {filteredBanners.length > 0 ? (
-                    filteredBanners.map((banner, index) => (
-                        <SwiperSlide className="h-full w-full relative" key={index}>
-                            <Link href={banner.url || '#'}>
-                                <img
-                                    src={getCloudflareImageUrl(banner.image_url)}
-                                    loading="eager"
-                                    // unoptimized={true}
-                                    // priority
-                                    alt={banner.name || "Banner"}
-                                    height={2000}
-                                    width={2500}
-                                    className="w-full h-full object-cover object-bottom "
-                                />
-                            </Link>
-                        </SwiperSlide>
-                    ))
+                    filteredBanners.map((banner, index) => {
+                        const href = resolveBannerHref(banner);
+                        const imgEl = (
+                            <img
+                                src={getCloudflareImageUrl(banner.image_url)}
+                                loading="eager"
+                                alt={banner.name || "Banner"}
+                                height={2000}
+                                width={2500}
+                                className="w-full h-full object-cover object-bottom "
+                            />
+                        );
+                        return (
+                            <SwiperSlide className="h-full w-full relative" key={banner.id || index}>
+                                {href ? (
+                                    isExternalHref(href) ? (
+                                        <a href={href} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
+                                            {imgEl}
+                                        </a>
+                                    ) : (
+                                        <Link href={href} className="block w-full h-full">
+                                            {imgEl}
+                                        </Link>
+                                    )
+                                ) : (
+                                    imgEl
+                                )}
+                            </SwiperSlide>
+                        );
+                    })
                 ) : (
                     // Fallback (if no matching banners)
                     <div className="flex flex-col items-center justify-center h-full bg-gray-200 text-gray-500 border-2 border-dashed border-gray-400">

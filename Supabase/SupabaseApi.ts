@@ -193,14 +193,20 @@ async function getAllCollectionOccuation() {
 }
 
 async function getAllBanner() {
-  const { data: homebanner, error } = await mysupabase
-    .from("HomeBanner")
-    .select("*")
-    .eq("isEnable", true);
-  if (homebanner) {
-    return homebanner;
-  } else {
-    return new Error(error.message);
+  try {
+    const { data: homebanner, error } = await mysupabase
+      .from("HomeBanner")
+      .select("*, collection:collection_id(id, name, slug, gender)")
+      .eq("isEnable", true);
+
+    if (error) {
+      console.error("Error fetching HomeBanner:", error.message);
+      return [];
+    }
+    return (homebanner || []).filter((b: any) => b.is_promotion !== true && Boolean(b.image_url));
+  } catch (error) {
+    console.error("Error in getAllBanner:", error);
+    return [];
   }
 }
 
@@ -282,59 +288,59 @@ const getProductData = cache(async function getProductData(slug: string) {
   }
 });
 
-async function getAllCollectionBanner() {
-  try {
-    const { data: collectionbanner, error } = await mysupabase
-      .from("collectionBanner")
-      .select("*")
-      .limit(3);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return collectionbanner;
-  } catch (error) {
-    console.error("Error fetching collection banner:", error);
-    return null;
-  }
-}
-
-async function getPromotionalCollectionBanners() {
+async function getPromotionalBanners() {
   try {
     const { data, error } = await mysupabase
-      .from("collectionBanner")
-      .select("*")
-      .eq("home_promotional", true)
-      .eq("isEnable", true);
+      .from("HomeBanner")
+      .select("*, collection:collection_id(id, name, slug, gender)")
+      .eq("isEnable", true)
+      .eq("is_promotion", true);
 
     if (error) {
       throw new Error(error.message);
     }
-    return data || [];
+    return (data || []).filter((b: any) => Boolean(b.image_url));
   } catch (error) {
-    console.error("Error fetching promotional collection banners:", error);
+    console.error("Error fetching promotional banners:", error);
     return [];
   }
 }
 
-
-async function getCollectionBannerBaseOnGender(gender: string) {
+async function getBannersByCollectionId(collectionId: number | string) {
   try {
-    const { data: genderbanner, error } = await mysupabase
-      .from("collectionBanner")
-      .select("*")
-      .eq("gender", gender)
+    if (!collectionId) return [];
+    const { data, error } = await mysupabase
+      .from("HomeBanner")
+      .select("*, collection:collection_id(id, name, slug, gender)")
+      .eq("isEnable", true)
+      .eq("collection_id", collectionId);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    return (data || []).filter((b: any) => Boolean(b.image_url));
+  } catch (error) {
+    console.error("Error fetching banners for collection:", error);
+    return [];
+  }
+}
+
+async function getCollectionOverviewBanners() {
+  try {
+    const { data, error } = await mysupabase
+      .from("HomeBanner")
+      .select("*, collection:collection_id(id, name, slug, gender)")
+      .eq("isEnable", true)
+      .not("collection_id", "is", null)
       .limit(3);
 
     if (error) {
       throw new Error(error.message);
     }
-
-    return genderbanner;
+    return (data || []).filter((b: any) => Boolean(b.image_url));
   } catch (error) {
-    console.error("Error fetching product:");
-    return null;
+    console.error("Error fetching collection overview banners:", error);
+    return [];
   }
 }
 async function getProductBaseOnCollection(slug: string) {
@@ -1081,8 +1087,9 @@ export {
   getAllNewCollections,
   getProductData,
   getRelatedProducts,
-  getAllCollectionBanner,
-  getPromotionalCollectionBanners,
+  getPromotionalBanners,
+  getBannersByCollectionId,
+  getCollectionOverviewBanners,
   getProductBaseOnCollection,
   getAllBlogs,
   getblog,
@@ -1091,7 +1098,6 @@ export {
   getcollection,
   getCollectionBaseOnGender,
   getBannerBaseonSlug,
-  getCollectionBannerBaseOnGender,
   getAllCollectionsBaseOnGender,
   getCurrentUserOrders,
   updateCurrentUserAddress,

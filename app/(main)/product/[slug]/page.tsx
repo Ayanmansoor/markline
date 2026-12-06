@@ -26,10 +26,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       "women's sandals online", "platform sandals women", "block heels women India",
       "wedge sandals women India", "mules for women", "slip on sandals India",
       "comfortable sandals for women", "stylish sandals India", "open toe heels women",
-      // Men's category
-      "men's shoes online India", "casual shoes men India", "men's formal shoes",
-      // Kids
-      "kids shoes India", "children footwear online India",
       // High intent long-tail
       "buy footwear online India", "online shoe shopping India", "footwear at best price India",
       "affordable women's shoes India", "fashionable shoes India", "fast delivery shoes India",

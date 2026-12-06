@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ occasion:
 
     const description =
         currentCollection?.seoDescription?.trim() ||
-        `Shop ${collectionName} footwear online at Markline India. Explore stylish sandals, heels, block heels, wedges & mules for women, men & kids. Fast delivery across India.`;
+        `Shop ${collectionName} women's footwear online at Markline India. Explore stylish sandals, heels, block heels, wedges & mules for women. Fast delivery across India.`;
 
     const ogImages =
         currentCollection?.image_urls
@@ -48,10 +48,6 @@ export async function generateMetadata({ params }: { params: Promise<{ occasion:
             "mules for women India", "comfortable sandals women", "stylish sandals India",
             "ethnic sandals women", "festive footwear women India", "wedding sandals India",
             "office wear sandals women", "party heels women India", "open toe heels India",
-            // Men's
-            "men's shoes online India", "casual shoes for men India", "men's formal shoes India",
-            // Kids
-            "kids shoes online India", "children's footwear India",
             // Long-tail High Intent
             "affordable footwear India", "fashionable shoes India", "fast delivery shoes India",
             "stylish shoes under 2000 India", "footwear at best price India",

@@ -7,7 +7,7 @@ import { useQuery } from "react-query";
 import {
   getAllCollections,
   getAllNewArrivalProducts,
-  getAllCollectionBanner,
+  getCollectionOverviewBanners,
   getAllCollectionWithProducts,
   getAllProductsWithVariants,
 } from "@/Supabase/SupabaseApi";
@@ -57,12 +57,12 @@ const CollcetionPage: React.FC<CollcetionPageProps> = ({
   };
 
   const {
-    data: collectionBanner = [],
+    data: homeBanners = [],
     isLoading: bannerloading,
     isError: bannererror,
   } = useQuery({
-    queryKey: ["collectionBanner"],
-    queryFn: getAllCollectionBanner,
+    queryKey: ["collectionHomeBanners"],
+    queryFn: getCollectionOverviewBanners,
     initialData: initialBanners,
     staleTime: Infinity,
     refetchOnMount: false,
@@ -86,9 +86,9 @@ const CollcetionPage: React.FC<CollcetionPageProps> = ({
 
   return (
     <>
-      {collectionBanner && (
+      {homeBanners && homeBanners.length > 0 && (
         <Hero
-          bannerImages={collectionBanner}
+          bannerImages={homeBanners}
           css="h-[350px] sm:h-[450px]"
         />
       )}
@@ -207,37 +207,36 @@ const CollcetionPage: React.FC<CollcetionPageProps> = ({
         <div className="  flex flex-col gap-10 no-scrollbar overflow-y-auto ">
           <section>
             <h2 className="text-base sm:text-lg font-semibold mb-4">
-              Explore Footwear for Everyone
+              Explore Women&apos;s Footwear for Every Occasion
             </h2>
             <p className="text-gray-700 text-sm">
-              From playful kicks for kids to fashion-forward styles for GenZ,
-              timeless classics for men, and elegant essentials for women, our
-              diverse collection ensures that everyone finds their perfect fit.
+              From fashion-forward styles to timeless everyday essentials for
+              women, our curated collection ensures you find your perfect fit.
               We combine comfort, quality, and the latest trends to create a
-              seamless experience for every step of life.
+              seamless experience for every step.
             </p>
           </section>
 
           <section>
             <h2 className="text-base sm:text-lg font-semibold mb-4">
-              Types of Footwear by Gender
+              Types of Women&apos;s Footwear
             </h2>
             <ul className="list-disc list-inside text-gray-700 space-y-2 text-sm">
               <li>
-                <strong>For Men:</strong> Versatile lace-ups, loafers, ethnic
-                mojaris, and street-ready sneakers for every occasion.
+                <strong>Heels &amp; Block Heels:</strong> Elegant silhouettes
+                designed for workdays, parties, and evening outings.
               </li>
               <li>
-                <strong>For Women:</strong> Elegant heels, trendy flats, ethnic
-                Kolhapuris, and comfy slip-ons—where style meets comfort.
+                <strong>Flats &amp; Sandals:</strong> Comfy everyday pairs,
+                Kolhapuris, and slip-ons—where style meets all-day comfort.
               </li>
               <li>
-                <strong>For Kids:</strong> Fun, flexible, and durable shoes like
-                velcro sneakers and sporty sandals built for adventure.
+                <strong>Mules &amp; Wedges:</strong> Versatile, easy-to-wear
+                designs that elevate both ethnic and western looks.
               </li>
               <li>
-                <strong>For GenZ:</strong> Bold, expressive picks—chunky
-                sneakers, graphic slip-ons, and trend-driven sandals.
+                <strong>Festive &amp; Wedding Specials:</strong> Handcrafted
+                embellished pairs made for celebrations and special occasions.
               </li>
             </ul>
           </section>
@@ -248,9 +247,8 @@ const CollcetionPage: React.FC<CollcetionPageProps> = ({
             </h2>
             <ul className="list-disc list-inside text-gray-700 space-y-2 text-sm">
               <li>
-                <strong>Age & Style:</strong> Opt for designs that fit the age
-                group—playful for kids, expressive for GenZ, versatile for
-                adults.
+                <strong>Personal Style:</strong> Opt for designs that match your
+                wardrobe—minimalist flats, expressive mules, or classic heels.
               </li>
               <li>
                 <strong>Occasion:</strong> Match your footwear to your

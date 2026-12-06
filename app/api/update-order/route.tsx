@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { verifyPaymentSignature, deductOrderStock } from "@/lib/razorpay";
-import { triggerCreatorOrderAttribution } from "@/lib/referrals";
+import { triggerCreatorOrderAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 interface ApiOrderProps {
   SavedOrders: any;
@@ -116,7 +116,9 @@ export async function POST(req: NextRequest) {
     // 5. Attribute confirmed sale to creator (non-blocking on failure)
     await triggerCreatorOrderAttribution(targetOrderId);
 
-    return NextResponse.json({ success: true, updated: data }, { status: 200 });
+    const response = NextResponse.json({ success: true, updated: data }, { status: 200 });
+    clearReferralVisitorCookie(response);
+    return response;
   } catch (error) {
     console.error("Server error updating order:", error);
     return NextResponse.json(

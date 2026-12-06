@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
             "open toe heels India", "slip on sandals women", "women's party heels India",
             "ethnic sandals women", "festive footwear women", "wedding sandals India",
             "office wear sandals women", "women's casual shoes India", "daily wear sandals India",
-            // Men's
+            // Long-tail
 
             "affordable footwear India", "fashionable shoes India", "fast delivery shoes India",
             "stylish shoes under 2000 India", "footwear at best price India",

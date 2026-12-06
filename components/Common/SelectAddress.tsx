@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount } from "@/lib/pricing";
 import { useConfiguration } from "@/Contexts/Configuration.context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { MapPin, Check, Loader2 } from "lucide-react";
+import { MapPin, Check, Loader2, AlertCircle } from "lucide-react";
+import { DialogOrderSummary } from "./DialogOrderSummary";
 import axios from "axios";
 import { AddressProps, NewForProductsProps, OrderProps, userinterfce } from "@/types/interfaces";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
@@ -25,7 +26,8 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
     const [profileDialogOpen, setProfileDialogOpen] = useState(false);
     const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
     const [confirmedDetails, setConfirmedDetails] = useState<any>(null);
-    const { configuration, discounts } = useConfiguration();
+    const [showOrderSummary, setShowOrderSummary] = useState(false);
+    const { configuration, discounts, creatorOffer } = useConfiguration();
     const { executeRecaptcha } = useGoogleReCaptcha();
 
     useEffect(() => {
@@ -50,13 +52,18 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
 
     const qty = product?.quantity || 1;
     const itemSubtotal = final_price * qty;
+    const creatorDiscount = useMemo(
+        () => (creatorOffer?.valid ? computeCouponDiscount(itemSubtotal, creatorOffer) : 0),
+        [creatorOffer, itemSubtotal]
+    );
+    const netAfterCoupon = Math.max(0, itemSubtotal - creatorDiscount);
     const { amount: onlinePaymentDiscount } = useMemo(
-        () => getBestOnlinePaymentDiscount(discounts, itemSubtotal, paymentMethod, qty),
-        [discounts, itemSubtotal, paymentMethod, qty]
+        () => getBestOnlinePaymentDiscount(discounts, netAfterCoupon, paymentMethod, qty),
+        [discounts, netAfterCoupon, paymentMethod, qty]
     );
     const { shipping: shippingCharge, tax: taxAmount, grandTotal: totalOrderAmount } = useMemo(
-        () => calculateShippingAndTax(Math.max(0, itemSubtotal - onlinePaymentDiscount), configuration),
-        [itemSubtotal, onlinePaymentDiscount, configuration]
+        () => calculateShippingAndTax(Math.max(0, netAfterCoupon - onlinePaymentDiscount), configuration),
+        [netAfterCoupon, onlinePaymentDiscount, configuration]
     );
 
     const saveBeforePayment = async () => {
@@ -83,10 +90,11 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                     user_id: user?.id,
                     address_id: selectedAddress.id,
                     subtotal: itemSubtotal,
-                    discount_amount: promoDiscount * qty + onlinePaymentDiscount,
+                    discount_amount: promoDiscount * qty + creatorDiscount + onlinePaymentDiscount,
                     shipping_charge: shippingCharge,
                     tax_amount: taxAmount,
                     grand_total: totalOrderAmount,
+                    coupon_code: creatorDiscount > 0 ? (creatorOffer?.code || null) : null,
                     payment_method: paymentMethod,
                     payment_status: 'PENDING',
                     fulfillment_status: 'Pending',
@@ -125,6 +133,9 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                 });
                 setIsConfirmedModalOpen(true);
                 await SendMail({ data: [data.data], user, address: selectedAddress });
+                if (typeof window !== "undefined") {
+                    window.dispatchEvent(new Event("mkl-referral-updated"));
+                }
                 return;
             }
 
@@ -221,6 +232,9 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
             });
             setIsConfirmedModalOpen(true);
             await SendMail({ data: [data.updated], user: userObj, address: selectedAddress });
+            if (typeof window !== "undefined") {
+                window.dispatchEvent(new Event("mkl-referral-updated"));
+            }
         } catch (error) {
             toast("We received your payment, our team will update your manifest shortly.");
             console.error("Finalize Order Error:", error);
@@ -301,10 +315,35 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
 
                 {userAddress && userAddress.length > 0 && (
                     <div className="flex flex-col bg-white gap-3 border-t border-gray-100 pt-3 mt-auto shrink-0">
+                        {showOrderSummary && (
+                            <DialogOrderSummary
+                                subtotal={itemSubtotal}
+                                couponCode={creatorDiscount > 0 ? creatorOffer?.code : null}
+                                couponDiscount={creatorDiscount}
+                                onlinePaymentDiscount={onlinePaymentDiscount}
+                                taxEnabled={Boolean(configuration.tax_enabled)}
+                                taxRate={Number(configuration.tax_rate || 0)}
+                                taxAmount={taxAmount}
+                                shippingEnabled={Boolean(configuration.shipping_enabled)}
+                                shippingCharge={shippingCharge}
+                                totalPayable={totalOrderAmount}
+                            />
+                        )}
                         {/* <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} /> */}
                         <div className="flex items-center justify-between gap-3">
                             <div className="flex flex-col shrink-0 min-w-max">
-                                <span className="text-[10px] font-bold tracking-wider text-gray-400">Total Payable</span>
+                                <span className="text-[10px] font-bold tracking-wider text-gray-400 inline-flex items-center gap-1">
+                                    <span>Total Payable</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOrderSummary((prev) => !prev)}
+                                        aria-label="View order summary breakdown"
+                                        aria-expanded={showOrderSummary}
+                                        className="text-gray-500 hover:text-black transition-colors cursor-pointer"
+                                    >
+                                        <AlertCircle className="w-3.5 h-3.5" />
+                                    </button>
+                                </span>
                                 <span className="text-lg sm:text-xl font-bold text-black tracking-tight">₹{totalOrderAmount}</span>
                             </div>
 

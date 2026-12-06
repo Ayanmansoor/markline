@@ -114,23 +114,6 @@ function MegaManu({ children }: { children: React.ReactNode }) {
                     >
                       WOMEN
                     </Link>
-                    {/* <Link
-                      href={"/products/men"}
-                      className={`text-sm  capitalize font-medium hover:bg-gray-100  w-full  cursor-pointer  py-1 px-2 flex items-center gap-1 ${gender == "MEN" && "bg-gray-100 "
-                        }`}
-                      onMouseEnter={() => setGender("MEN")}
-                    >
-                      MEN
-                    </Link>
-                    <Link
-                      href={"/products/kids"}
-                      className={`text-sm  capitalize font-medium hover:bg-gray-100  w-full  cursor-pointer  py-1 px-2 flex items-center gap-1 ${gender == "KIDS" && "bg-gray-100 "
-                        }`}
-                      onMouseEnter={() => setGender("KIDS")}
-                    >
-                      KIDS
-                    </Link> */}
-                    {/* <li className={`text-sm  capitalize font-medium hover:bg-gray-100  w-full  cursor-pointer  py-1 px-2 flex items-center gap-1 ${gender == "ALL" && "bg-gray-100 "}`} onMouseEnter={() => setGender("Collections")}>ALL</li> */}
                   </ul>
                 </div>
                 <div>
@@ -172,47 +155,6 @@ function MegaManu({ children }: { children: React.ReactNode }) {
                       })()}
                   </ul>
                 </div>
-                {/* <div>
-                  <p className="uppercase tracking-wider text-primary font-medium border-b pb-2 text-[13px] ">
-                    Men Collection
-                  </p>
-                  <ul
-                    className="mt-3 w-full realtive h-[300px] flex flex-col gap-1  overflow-hidden overflow-y-auto   "
-                    id="style-4"
-                  >
-                    {Array.isArray(collections?.data) &&
-                      (() => {
-                        const womenCollections = collections.data.filter(
-                          (item) => item.gender === "MEN"
-                        );
-
-                        if (womenCollections.length === 0) {
-                          return (
-                            <p className="text-sm text-gray-500 px-2 py-1">
-                              Collection is not present
-                            </p>
-                          );
-                        }
-
-                        return womenCollections.map((item) => (
-                          <Link
-                            key={item.id}
-                            href={`/collections/${item.gender.toLowerCase()}/${
-                              item.slug
-                            }`}
-                            className={`text-sm capitalize font-medium hover:bg-gray-100 cursor-pointer py-1 px-2 flex items-center gap-1 ${
-                              item.slug === slug
-                                ? "bg-gray-200"
-                                : "bg-transparent"
-                            }`}
-                            onMouseEnter={() => setslug(item.slug)}
-                          >
-                            {item.name}
-                          </Link>
-                        ));
-                      })()}
-                  </ul>
-                </div> */}
                 <div>
                   <p className="uppercase w-full relative tracking-wider text-primary font-medium border-b pb-2 text-[13px]">
                     Best Seller&apos;s

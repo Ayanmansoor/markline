@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ group: st
     const audienceName = audience?.seo_title || "Audience";
     const description =
         audience?.seo_discription ||
-        "Explore Markline footwear collections – stylish shoes for men, women & kids.";
+        "Explore Markline women's footwear collections – stylish heels, sandals, flats & mules for women.";
 
     return {
         title: `${audienceName} | Buy Shoes Online India | Markline`,
@@ -30,11 +30,6 @@ export async function generateMetadata({ params }: { params: Promise<{ group: st
             "mules for women India", "comfortable sandals women", "stylish sandals India",
             "ethnic sandals women", "festive footwear women", "wedding sandals India",
             "office wear sandals women", "women's casual shoes India",
-            // Men's
-            "men's shoes online India", "men's formal shoes India", "casual shoes men India",
-            "loafers for men India", "men's sneakers online India",
-            // Kids
-            "kids shoes online India", "children's footwear India",
             // Long-tail
             "affordable footwear India", "fashionable shoes India", "fast delivery shoes India",
         ],

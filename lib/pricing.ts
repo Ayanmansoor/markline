@@ -195,14 +195,28 @@ export function getProductCardOnlineDiscount(
 }
 
 /**
- * Calculates the automatic ONLINE_PAYMENT discount when paying online (never for COD).
+ * Flat online-payment discount tiers based on net order amount:
+ * - Below ₹800: ₹20 flat off
+ * - ₹800 to ₹1,999 (up to ₹1,200+): ₹30 flat off
+ * - ₹2,000 and above (₹2,000–₹3,000+): ₹100 flat off
+ */
+export function getOnlinePaymentFlatDiscount(netAfterCoupon: number): number {
+  const safeNet = Math.max(0, netAfterCoupon);
+  if (safeNet <= 0) return 0;
+  if (safeNet < 800) return Math.min(safeNet, 20);
+  if (safeNet < 2000) return Math.min(safeNet, 30);
+  return Math.min(safeNet, 100);
+}
+
+/**
+ * Calculates the automatic online payment flat discount when paying online (never for COD).
  * Applied on netAfterCoupon (after product & coupon discounts, before tax & shipping).
  */
 export function getBestOnlinePaymentDiscount(
-  discounts: DiscountRecord[] = [],
+  _discounts: DiscountRecord[] = [],
   netAfterCoupon: number,
   paymentMethod?: string | null,
-  totalQuantity: number = 1
+  _totalQuantity: number = 1
 ): { discount: DiscountRecord | null; amount: number; percent: number } {
   const safeNet = Math.max(0, netAfterCoupon);
   const method = String(paymentMethod || '').toUpperCase();
@@ -210,37 +224,39 @@ export function getBestOnlinePaymentDiscount(
     return { discount: null, amount: 0, percent: 0 };
   }
 
-  let bestDiscount: DiscountRecord | null = null;
-  let bestAmount = 0;
-  let bestPercent = 0;
+  return {
+    discount: null,
+    amount: getOnlinePaymentFlatDiscount(safeNet),
+    percent: 0,
+  };
+}
 
-  for (const d of discounts || []) {
-    if (!isPromoActive(d)) continue;
-    if (String(d.discount_type || '').toUpperCase() !== 'ONLINE_PAYMENT') continue;
+/**
+ * Computes the rupee discount for a coupon against a given subtotal.
+ */
+export function computeCouponDiscount(subtotal: number, coupon: any): number {
+  const safeSub = Math.max(0, subtotal);
+  if (!coupon || safeSub <= 0) return 0;
 
-    const pm = String(d.payment_method || 'ONLINE').toUpperCase();
-    if (pm !== 'ONLINE' && pm !== 'RAZORPAY' && pm !== 'ALL') continue;
+  const minAmt = Number(coupon.minimum_order_amount ?? (coupon.isMinimumRequirement ? coupon.purchase_amount : 0) ?? 0);
+  if (minAmt > 0 && safeSub < minAmt) return 0;
 
-    if (d.isMinimumRequirement) {
-      if (d.purchase_amount && safeNet < Number(d.purchase_amount)) continue;
-      if (d.quantity && totalQuantity < Number(d.quantity)) continue;
-    }
+  const couponVal = Number(coupon.discount_value ?? coupon.discount_persent ?? 0);
+  if (couponVal <= 0) return 0;
 
-    const val = Number(d.discount_persent || 0);
-    if (val <= 0) continue;
+  const type = String(coupon.discount_type || '').toUpperCase();
+  const isPercent =
+    coupon.inPercent !== undefined
+      ? Boolean(coupon.inPercent)
+      : type === 'PERCENTAGE' || type === 'PERCENT';
 
-    const isPercent = d.inPercent !== false;
-    const rawAmount = isPercent ? safeNet * (val / 100) : val;
-    const cappedAmount = Math.min(safeNet, Math.round(rawAmount));
-
-    if (cappedAmount > bestAmount) {
-      bestAmount = cappedAmount;
-      bestDiscount = d;
-      bestPercent = isPercent ? val : 0;
-    }
+  let discountAmount = isPercent ? safeSub * (couponVal / 100) : couponVal;
+  const maxDiscount = Number(coupon.maximum_discount_amount || 0);
+  if (isPercent && maxDiscount > 0 && discountAmount > maxDiscount) {
+    discountAmount = maxDiscount;
   }
 
-  return { discount: bestDiscount, amount: bestAmount, percent: bestPercent };
+  return Math.min(safeSub, Math.round(discountAmount));
 }
 
 /**

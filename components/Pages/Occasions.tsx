@@ -273,26 +273,26 @@ const Occasions: React.FC<OccasionsProps> = ({ initialCollections, initialGroupO
 
         <div className=" py-10 flex flex-col gap-10 no-scrollbar overflow-y-auto ">
           <section>
-            <h2 className=" text-lg lg:text-xl  font-semibold mb-4">Explore Footwear for Everyone</h2>
+            <h2 className=" text-lg lg:text-xl  font-semibold mb-4">Explore Women&apos;s Footwear for Every Occasion</h2>
             <p className="text-gray-700 text-base">
-              From playful kicks for kids to fashion-forward styles for GenZ, timeless classics for men, and elegant essentials for women, our diverse collection ensures that everyone finds their perfect fit. We combine comfort, quality, and the latest trends to create a seamless experience for every step of life.
+              From everyday flats and wedges to statement heels and festive mules, our curated women&apos;s collection ensures you find your perfect fit. We combine comfort, quality, and the latest trends to create a seamless experience for every step.
             </p>
           </section>
 
           <section>
-            <h2 className="text-lg lg:text-xl font-semibold mb-4">Types of Footwear by Gender</h2>
+            <h2 className="text-lg lg:text-xl font-semibold mb-4">Types of Women&apos;s Footwear</h2>
             <ul className="list-disc list-inside text-gray-700 space-y-2 text-base">
-              <li><strong>For Men:</strong> Discover versatile lace-ups, loafers, ethnic mojaris, and street-ready sneakers designed for daily grind and weekend style.</li>
-              <li><strong>For Women:</strong> Choose from elegant heels, trendy flats, ethnic kolhapuris, and comfy slip-ons—perfectly balancing fashion and comfort.</li>
-              <li><strong>For Kids:</strong> Fun, flexible, and durable shoes tailored for growing feet. Explore velcro sneakers, sandals, and colorful sports shoes that keep up with their energy.</li>
-              <li><strong>For GenZ:</strong> Bold, expressive footwear like chunky sneakers, graphic slip-ons, and trend-led sandals that match their ever-evolving fashion sense.</li>
+              <li><strong>Heels &amp; Block Heels:</strong> Elegant silhouettes and cushioned support for workdays, parties, and evening outings.</li>
+              <li><strong>Flats &amp; Sandals:</strong> Choose from ethnic kolhapuris, strappy sandals, and comfy everyday slip-ons—perfectly balancing fashion and comfort.</li>
+              <li><strong>Mules &amp; Wedges:</strong> Versatile, easy-to-wear pairs that elevate both ethnic and western outfits.</li>
+              <li><strong>Festive &amp; Wedding Specials:</strong> Handcrafted embellished footwear designed for celebrations and special occasions.</li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-lg lg:text-xl font-semibold mb-4">How to Choose the Right Shoes</h2>
             <ul className="list-disc list-inside text-gray-700 space-y-2 text-base">
-              <li><strong>Age & Style:</strong> Select age-appropriate designs—functional and playful for kids, expressive for GenZ, and versatile for adults.</li>
+              <li><strong>Style &amp; Comfort:</strong> Select designs that match your wardrobe—minimalist flats, expressive mules, or classic heels.</li>
               <li><strong>Occasion:</strong> From casual outings to formal events, choose shoes that match your lifestyle and schedule.</li>
               <li><strong>Fit & Comfort:</strong> Always check sizing charts and customer reviews. Comfort features like arch support and padded soles are a must.</li>
               <li><strong>Material:</strong> Leather for durability, mesh for breathability, and canvas or synthetics for affordability and flair.</li>

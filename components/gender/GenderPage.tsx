@@ -498,24 +498,11 @@ const GenderPage: React.FC<GenderPageProps> = ({
           </p>
           <div className="w-full relative h-auto flex flex-wrap items-center gap-2">
             <Link
-              href={"/collections/men"}
-              className=" text-[11px] sm:text-sm font-semibold text-orange-600  text-primary   px-3 border-primary "
-            >
-              Men Shoes
-            </Link>
-            <Link
               href={"/collections/women"}
-              className=" text-[11px] sm:text-sm font-semibold text-orange-600  border-l text-primary   px-3 border-primary "
+              className=" text-[11px] sm:text-sm font-semibold text-orange-600 text-primary px-3 border-primary "
             >
               Women Shoes
             </Link>
-            <Link
-              href={"/collections/kids"}
-              className=" text-[11px] sm:text-sm font-semibold text-orange-600  border-l text-primary   px-3 border-primary "
-            >
-              Kids Shoes
-            </Link>
-
           </div>
         </div>
         <div className="w-full relative h-auto flex flex-col gap-4">

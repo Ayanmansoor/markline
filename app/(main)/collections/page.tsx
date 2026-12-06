@@ -1,5 +1,6 @@
 import { mergeMetadata } from '@/app/layout';
 import CollcetionPage from '@/components/Collections/Collection.page'
+import { getCollectionOverviewBanners } from '@/Supabase/SupabaseApi';
 import { mysupabase } from '@/Supabase/SupabaseConfig';
 import React from 'react'
 export const metadata = mergeMetadata(
@@ -19,11 +20,8 @@ export const metadata = mergeMetadata(
 );
 
 async function page() {
-  // 1. Fetch collection banners
-  const { data: collectionBanner } = await mysupabase
-    .from("collectionBanner")
-    .select("*")
-    .limit(3);
+  // 1. Fetch HomeBanner overview banners
+  const banners = await getCollectionOverviewBanners();
 
   // 2. Fetch all collections
   const { data: collections } = await mysupabase
@@ -34,7 +32,7 @@ async function page() {
   return (
     <>
       <CollcetionPage
-        initialBanners={collectionBanner || []}
+        initialBanners={banners || []}
         initialCollections={{ data: collections || [] }}
       />
     </>

@@ -1,10 +1,12 @@
 import { mergeMetadata } from "@/app/layout";
 import Link from "next/link";
+import { getStoreConfiguration } from "@/Supabase/SupabaseApi";
+import { DEFAULT_CONFIGURATION } from "@/Contexts/Configuration.context";
 
 export const metadata = mergeMetadata({
   title: "Shipping Policy | Markline",
   description:
-    "Learn about Markline's Shipping Policy. Fast dispatch within 2 days, standard delivery within 3-5 days, and out-of-zone delivery fee terms.",
+    "Learn about Markline's Shipping Policy. Carefully handcrafted footwear dispatched within 3 business days, delivery charges, and transit timelines across India.",
   robots: {
     index: true,
     follow: true,
@@ -15,7 +17,7 @@ export const metadata = mergeMetadata({
   openGraph: {
     title: "Shipping Policy | Markline",
     description:
-      "Discover Markline's shipping timelines (dispatched within 2 days), delivery details, and out-of-zone delivery fees.",
+      "Discover Markline's shipping timelines (dispatched within 3 business days), handcrafted quality checks, and transparent delivery charges.",
     url: "https://shopmarkline.in/shipping-policy",
   },
   alternates: {
@@ -23,7 +25,15 @@ export const metadata = mergeMetadata({
   },
 });
 
-export default function ShippingPolicy() {
+export default async function ShippingPolicy() {
+  const dbConfig = await getStoreConfiguration();
+  const config = dbConfig || DEFAULT_CONFIGURATION;
+
+  const shippingEnabled = Boolean(config.shipping_enabled);
+  const freeDeliveryEnabled = Boolean(config.free_delivery_enabled);
+  const freeDeliveryMinAmount = Number(config.free_delivery_min_amount || 0);
+  const shippingCharge = Number(config.shipping_charge || 0);
+
   return (
     <div className="container mx-auto px-5 lg:px-10 xl:px-20 2xl:px-40 py-8 text-primary">
       <div className="space-y-8">
@@ -36,59 +46,128 @@ export default function ShippingPolicy() {
           </p>
         </div>
 
-        {/* Order Processing & Dispatch */}
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Order Processing & Dispatch
+        {/* Handcrafted Promise Highlight */}
+        <section className="p-5 sm:p-6 rounded-2xl border border-amber-200 bg-amber-50/70 space-y-2">
+          <h2 className="text-lg sm:text-xl font-bold text-gray-900">
+            Carefully Handcrafted for Every Order
           </h2>
-          <p>
-            At Markline, every product is carefully inspected and quality-checked
-            to ensure premium comfort, perfect fitting, and superior durability.
-          </p>
-          <p>
-            We dispatch orders <strong>within 2 business days</strong> (within 48 hours)
-            after order confirmation. Once your order is dispatched from our facility, you
-            will receive an instant dispatch alert along with tracking details.
+          <p className="text-sm md:text-base text-gray-700 leading-relaxed">
+            Every pair of <strong>Markline</strong> footwear is{" "}
+            <strong>carefully handcrafted</strong> by skilled artisans to deliver
+            lasting comfort, ergonomic support, and refined finishing. Before
+            packing, each pair undergoes a thorough multi-point quality check so it
+            reaches you in pristine condition.
           </p>
         </section>
 
-        {/* Shipping Charges & Delivery Time */}
+        {/* Order Processing & Dispatch */}
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold tracking-tight">
-            Shipping Charges & Delivery Timeline
+            Order Processing &amp; Dispatch
+          </h2>
+          <p>
+            Because every pair is carefully handcrafted and quality-inspected
+            prior to packing, we dispatch all confirmed orders{" "}
+            <strong>within 3 business days</strong> of order confirmation.
+          </p>
+          <p>
+            Once your order is dispatched from our facility, you will receive an
+            instant dispatch notification with your live tracking link and AWB
+            number.
+          </p>
+        </section>
+
+        {/* Shipping Charges & Delivery Timeline */}
+        <section className="space-y-4">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Delivery Charges &amp; Timeline
           </h2>
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse mt-2 text-sm md:text-base">
               <thead>
                 <tr className="bg-muted">
-                  <th className="border p-2.5 text-left">Shipping Zone / Method</th>
-                  <th className="border p-2.5 text-left">Estimated Delivery Timeline</th>
-                  <th className="border p-2.5 text-left">Shipping Cost</th>
+                  <th className="border p-2.5 text-left">Order Value / Zone</th>
+                  <th className="border p-2.5 text-left">Dispatch &amp; Delivery Timeline</th>
+                  <th className="border p-2.5 text-left">Delivery Fee</th>
                 </tr>
               </thead>
               <tbody>
-                <tr className="bg-green-50/60 font-medium">
-                  <td className="border p-2.5">Standard In-Zone Delivery</td>
-                  <td className="border p-2.5">3–5 business days (from dispatch)</td>
-                  <td className="border p-2.5 text-green-700 font-semibold">FREE</td>
-                </tr>
+                {!shippingEnabled ? (
+                  <tr className="bg-green-50/60 font-medium">
+                    <td className="border p-2.5">All Orders Across India</td>
+                    <td className="border p-2.5">
+                      Dispatched within 3 business days · Delivery in 3–5 business days after dispatch
+                    </td>
+                    <td className="border p-2.5 text-green-700 font-semibold">FREE</td>
+                  </tr>
+                ) : freeDeliveryEnabled ? (
+                  <>
+                    <tr className="bg-green-50/60 font-medium">
+                      <td className="border p-2.5">
+                        Orders ₹{freeDeliveryMinAmount.toLocaleString("en-IN")} &amp; Above
+                      </td>
+                      <td className="border p-2.5">
+                        Dispatched within 3 business days · Delivery in 3–5 business days after dispatch
+                      </td>
+                      <td className="border p-2.5 text-green-700 font-semibold">FREE</td>
+                    </tr>
+                    <tr className="bg-white font-medium">
+                      <td className="border p-2.5">
+                        Orders Below ₹{freeDeliveryMinAmount.toLocaleString("en-IN")}
+                      </td>
+                      <td className="border p-2.5">
+                        Dispatched within 3 business days · Delivery in 3–5 business days after dispatch
+                      </td>
+                      <td className="border p-2.5 font-semibold">
+                        ₹{shippingCharge.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  </>
+                ) : (
+                  <tr className="bg-white font-medium">
+                    <td className="border p-2.5">Standard Delivery Across India</td>
+                    <td className="border p-2.5">
+                      Dispatched within 3 business days · Delivery in 3–5 business days after dispatch
+                    </td>
+                    <td className="border p-2.5 font-semibold">
+                      ₹{shippingCharge.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                )}
                 <tr className="bg-amber-50/60 font-medium">
-                  <td className="border p-2.5">Out-of-Zone / Remote Regions</td>
-                  <td className="border p-2.5">5–7 business days</td>
+                  <td className="border p-2.5">Remote / Out-of-Zone Regions</td>
+                  <td className="border p-2.5">
+                    Dispatched within 3 business days · Delivery in 5–7 business days after dispatch
+                  </td>
                   <td className="border p-2.5 text-amber-800">
-                    Delivery fee may apply if order is out of zone
+                    {shippingEnabled
+                      ? `₹${shippingCharge.toLocaleString("en-IN")} (or FREE above ₹${freeDeliveryMinAmount.toLocaleString("en-IN")})`
+                      : "FREE"}
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <p>
-            We offer <strong>Free Standard Shipping</strong> across most serviceable pincodes in India.
-            Please note that a nominal delivery fee may apply if the delivery address is categorized as 
-            <strong> out of zone</strong>, remote, or requires special regional logistics. Any applicable 
-            out-of-zone shipping fee is clearly displayed at checkout or confirmed prior to dispatch.
+          <p className="text-sm md:text-base">
+            {!shippingEnabled ? (
+              <>
+                We currently offer <strong>Free Standard Delivery</strong> on all orders across serviceable pincodes in India.
+              </>
+            ) : freeDeliveryEnabled ? (
+              <>
+                Orders of <strong>₹{freeDeliveryMinAmount.toLocaleString("en-IN")} or more</strong> qualify for{" "}
+                <strong>FREE Delivery</strong>. For orders below{" "}
+                <strong>₹{freeDeliveryMinAmount.toLocaleString("en-IN")}</strong>, a flat delivery fee of{" "}
+                <strong>₹{shippingCharge.toLocaleString("en-IN")}</strong> applies. All applicable delivery charges are clearly shown at checkout before payment.
+              </>
+            ) : (
+              <>
+                A flat standard delivery fee of{" "}
+                <strong>₹{shippingCharge.toLocaleString("en-IN")}</strong> applies to orders across serviceable pincodes in India and is clearly shown at checkout before payment.
+              </>
+            )}
           </p>
         </section>
 
@@ -98,11 +177,14 @@ export default function ShippingPolicy() {
             Order Tracking
           </h2>
           <p>
-            Once your order is dispatched within 2 business days, you will receive your courier tracking link and AWB number via 
-            <strong> Email, SMS, or WhatsApp</strong>. You can easily track your package in real-time or check order status using our{" "}
-            <Link href="/makline-order-tracker" className="text-primary font-semibold underline">
-              Markline Order Tracker
-            </Link>.
+            Once your order is dispatched within 3 business days, you will receive
+            your courier tracking link and AWB number via{" "}
+            <strong>Email, SMS, or WhatsApp</strong>. You can track your package
+            anytime from your{" "}
+            <Link href="/user" className="text-primary font-semibold underline">
+              My Orders
+            </Link>{" "}
+            section.
           </p>
         </section>
 
@@ -114,7 +196,7 @@ export default function ShippingPolicy() {
           <ul className="flex flex-col gap-1.5 text-base list-disc list-inside">
             <li>We currently ship to all serviceable postal pincodes across India.</li>
             <li>We do not deliver to P.O. Boxes or APO/FPO military addresses.</li>
-            <li>Deliveries to out-of-zone or special remote areas may require additional transit time.</li>
+            <li>Deliveries to remote or out-of-zone areas may require 1–2 extra transit days.</li>
           </ul>
         </section>
 
@@ -124,16 +206,19 @@ export default function ShippingPolicy() {
             Delayed, Damaged, or Transit Issues
           </h2>
           <p>
-            While we partner with top-tier courier networks to ensure prompt delivery, unexpected delays may rarely occur due to adverse weather, festival volume surges, or regional transit restrictions.
+            While we partner with reliable courier networks across India,
+            occasional delays may happen due to weather conditions, festive
+            surges, or regional transit restrictions.
           </p>
           <ul className="flex flex-col gap-1 text-base list-disc list-inside">
-            <li>Please allow an additional 1–2 business days beyond the estimated delivery date during high-volume periods.</li>
+            <li>Please allow 1–2 additional business days during peak or festive periods.</li>
             <li>
-              If your shipment has not arrived or appears stalled, please contact our support team at{" "}
+              If you receive a defective, damaged, or wrong product, please raise a
+              request within <strong>2 days of delivery</strong> by emailing{" "}
               <Link href="mailto:stylemarkline@gmail.com" className="text-primary font-semibold underline">
                 stylemarkline@gmail.com
               </Link>{" "}
-              or call us directly.
+              with your Order ID and unboxing/issue photos or video.
             </li>
           </ul>
         </section>
@@ -142,21 +227,23 @@ export default function ShippingPolicy() {
         <section className="p-5 border rounded-lg bg-secondary space-y-2">
           <h3 className="text-xl font-semibold">Looking for Return or Exchange details?</h3>
           <p className="text-sm md:text-base">
-            For returns, size exchanges, replacements, and refund policies, please visit our dedicated{" "}
+            Returns and exchanges are accepted within <strong>2 days of delivery</strong>{" "}
+            for defective items, wrong items, or size issues (product price only;
+            shipping &amp; tax are non-refundable). Visit our{" "}
             <Link href="/return-policy" className="text-primary font-bold underline">
-              Return & Exchange Policy
+              Return &amp; Exchange Policy
             </Link>{" "}
-            page.
+            for full details.
           </p>
         </section>
 
         {/* Contact Us */}
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold tracking-tight">
-            Contact & Customer Support
+            Contact &amp; Customer Support
           </h2>
           <p>
-            For any shipping updates or out-of-zone queries, our team is happy to assist you:
+            For any shipping or delivery queries, our team is happy to assist you:
           </p>
           <address className="not-italic text-base flex flex-col gap-1.5">
             <p>
@@ -187,4 +274,3 @@ export default function ShippingPolicy() {
     </div>
   );
 }
-

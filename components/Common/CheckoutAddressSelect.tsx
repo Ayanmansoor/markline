@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { calculateVariantPrice, calculateOrderTotals } from "@/lib/pricing";
+import { calculateVariantPrice, calculateOrderTotals, computeCouponDiscount } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { MapPin, Check, Loader2 } from "lucide-react";
+import { MapPin, Check, Loader2, AlertCircle } from "lucide-react";
+import { DialogOrderSummary } from "./DialogOrderSummary";
 import axios from "axios";
 import { AddressProps, newCartItem, userinterfce } from "@/types/interfaces";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
@@ -40,11 +41,12 @@ function CheckoutAddressSelect({
     initialPaymentMethod?: PaymentMethodOption;
 }) {
     const { user: authUser } = useAuth();
-    const { configuration, discounts } = useConfiguration();
+    const { configuration, discounts, creatorOffer } = useConfiguration();
     const [selectedAddress, setSelectedAddress] = useState<AddressProps | null>(null);
     const [currentuser, setUser] = useState<userinterfce | null>(currentUser || (authUser as any) || null);
     const { clearCart } = useCartContext();
     const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+    const [showOrderSummary, setShowOrderSummary] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>(initialPaymentMethod);
     const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
     const [confirmedDetails, setConfirmedDetails] = useState<any>(null);
@@ -70,11 +72,18 @@ function CheckoutAddressSelect({
         }
     }, [userAddress]);
 
-    const { totalAmount, subtotalAmount, totalDiscountAmount, onlineDiscountAmount, shippingAmount, taxAmount, cartWithPrices } = useMemo(() => {
-        const pricingCoupon = appliedCoupon ? {
-            discount_value: appliedCoupon.discountAmount,
-            discount_type: 'FLAT'
-        } : null;
+    const { totalAmount, subtotalAmount, totalDiscountAmount, activeCouponCode, activeCouponDiscount, onlineDiscountAmount, shippingAmount, taxAmount, cartWithPrices } = useMemo(() => {
+        const baseTotals = calculateOrderTotals(cartItems, null, configuration);
+        const creatorAmt = creatorOffer?.valid
+            ? computeCouponDiscount(baseTotals.subtotal, creatorOffer)
+            : 0;
+
+        const pricingCoupon = creatorAmt > 0
+            ? { discount_value: creatorAmt, discount_type: 'FLAT' }
+            : (appliedCoupon ? {
+                discount_value: appliedCoupon.discountAmount,
+                discount_type: 'FLAT'
+            } : null);
 
         const totals = calculateOrderTotals(cartItems, pricingCoupon, configuration, paymentMethod, discounts);
 
@@ -97,12 +106,14 @@ function CheckoutAddressSelect({
             totalAmount: totals.grandTotal,
             subtotalAmount: totals.subtotal,
             totalDiscountAmount: totals.productDiscount,
+            activeCouponCode: creatorAmt > 0 ? (creatorOffer?.code || null) : (appliedCoupon ? appliedCoupon.code : null),
+            activeCouponDiscount: creatorAmt > 0 ? creatorAmt : (appliedCoupon ? appliedCoupon.discountAmount : 0),
             onlineDiscountAmount: totals.onlinePaymentDiscount,
             shippingAmount: totals.shipping,
             taxAmount: totals.tax,
             cartWithPrices: processed
         };
-    }, [cartItems, appliedCoupon, configuration, paymentMethod, discounts]);
+    }, [cartItems, appliedCoupon, configuration, paymentMethod, discounts, creatorOffer]);
 
     const saveBeforePayment = async () => {
         try {
@@ -122,14 +133,14 @@ function CheckoutAddressSelect({
                 user_id: currentuser?.id,
                 address_id: selectedAddress.id,
                 subtotal: subtotalAmount,
-                discount_amount: totalDiscountAmount + (appliedCoupon ? appliedCoupon.discountAmount : 0) + onlineDiscountAmount,
+                discount_amount: totalDiscountAmount + activeCouponDiscount + onlineDiscountAmount,
                 shipping_charge: shippingAmount,
                 tax_amount: taxAmount,
                 grand_total: totalAmount,
                 payment_method: paymentMethod,
                 payment_status: 'PENDING',
                 fulfillment_status: 'Pending',
-                coupon_code: appliedCoupon ? appliedCoupon.code : null,
+                coupon_code: activeCouponCode,
             };
 
             const itemsList = cartWithPrices.map((item: any) => ({
@@ -165,6 +176,9 @@ function CheckoutAddressSelect({
                 setIsConfirmedModalOpen(true);
                 await SendMail({ data: [data.data], user: currentuser, address: selectedAddress });
                 clearCart();
+                if (typeof window !== "undefined") {
+                    window.dispatchEvent(new Event("mkl-referral-updated"));
+                }
                 return;
             }
 
@@ -262,6 +276,9 @@ function CheckoutAddressSelect({
             setIsConfirmedModalOpen(true);
             await SendMail({ data: [data.updated || data.data], user: userObj, address: selectedAddress });
             clearCart();
+            if (typeof window !== "undefined") {
+                window.dispatchEvent(new Event("mkl-referral-updated"));
+            }
         } catch (error) {
             toast("Payment captured, our team will process your order manifest shortly.");
             console.error("Finalize Order Error:", error);
@@ -332,26 +349,53 @@ function CheckoutAddressSelect({
                 </div>
 
                 {userAddress && userAddress.length > 0 && (
-                    <div className="flex bg-white items-center justify-between gap-3 border-t border-gray-100 pt-3 mt-auto shrink-0">
-                        <div className="flex flex-col shrink-0 min-w-max">
-                            <span className="text-[10px] font-bold tracking-wider text-gray-400">Total Payable</span>
-                            <span className="text-lg sm:text-xl font-bold text-black tracking-tight">₹{totalAmount}</span>
-                        </div>
+                    <div className="flex flex-col bg-white gap-3 border-t border-gray-100 pt-3 mt-auto shrink-0">
+                        {showOrderSummary && (
+                            <DialogOrderSummary
+                                subtotal={subtotalAmount}
+                                couponCode={activeCouponCode}
+                                couponDiscount={activeCouponDiscount}
+                                onlinePaymentDiscount={onlineDiscountAmount}
+                                taxEnabled={Boolean(configuration.tax_enabled)}
+                                taxRate={Number(configuration.tax_rate || 0)}
+                                taxAmount={taxAmount}
+                                shippingEnabled={Boolean(configuration.shipping_enabled)}
+                                shippingCharge={shippingAmount}
+                                totalPayable={totalAmount}
+                            />
+                        )}
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex flex-col shrink-0 min-w-max">
+                                <span className="text-[10px] font-bold tracking-wider text-gray-400 inline-flex items-center gap-1">
+                                    <span>Total Payable</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOrderSummary((prev) => !prev)}
+                                        aria-label="View order summary breakdown"
+                                        aria-expanded={showOrderSummary}
+                                        className="text-gray-500 hover:text-black transition-colors cursor-pointer"
+                                    >
+                                        <AlertCircle className="w-3.5 h-3.5" />
+                                    </button>
+                                </span>
+                                <span className="text-lg sm:text-xl font-bold text-black tracking-tight">₹{totalAmount}</span>
+                            </div>
 
-                        <Button
-                            className="px-4 sm:px-6 py-2.5 bg-black text-white rounded-xl text-xs font-bold tracking-wider shadow-lg shadow-black/10 hover:bg-gray-800 transition-all active:scale-95 disabled:bg-gray-400 shrink-0 flex items-center gap-2"
-                            onClick={saveBeforePayment}
-                            disabled={isSubmittingOrder}
-                        >
-                            {isSubmittingOrder ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                    <span>{paymentMethod === "COD" ? "Placing Order..." : "Payment Processing..."}</span>
-                                </>
-                            ) : (
-                                paymentMethod === "COD" ? `Place COD Order (₹${totalAmount})` : `Pay ₹${totalAmount}`
-                            )}
-                        </Button>
+                            <Button
+                                className="px-4 sm:px-6 py-2.5 bg-black text-white rounded-xl text-xs font-bold tracking-wider shadow-lg shadow-black/10 hover:bg-gray-800 transition-all active:scale-95 disabled:bg-gray-400 shrink-0 flex items-center gap-2"
+                                onClick={saveBeforePayment}
+                                disabled={isSubmittingOrder}
+                            >
+                                {isSubmittingOrder ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        <span>{paymentMethod === "COD" ? "Placing Order..." : "Payment Processing..."}</span>
+                                    </>
+                                ) : (
+                                    paymentMethod === "COD" ? `Place COD Order (₹${totalAmount})` : `Pay ₹${totalAmount}`
+                                )}
+                            </Button>
+                        </div>
                     </div>
                 )}
             </div>

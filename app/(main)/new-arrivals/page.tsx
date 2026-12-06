@@ -6,9 +6,9 @@ import React from 'react'
 
 
 export const metadata = mergeMetadata({
-  title: "New Arrivals | Markline – Latest Men, Women & Kids Footwear",
+  title: "New Arrivals | Markline – Latest Women's Footwear",
   description:
-    "Shop new arrivals at Markline – discover the latest footwear trends in men’s shoes, women’s heels, sandals, mules & stylish kids shoes. Fresh styles every season.",
+    "Shop new arrivals at Markline – discover the latest women's footwear trends in heels, block heels, sandals, flats & mules. Fresh styles every season.",
   robots: {
     index: true,
     follow: true,
@@ -17,9 +17,9 @@ export const metadata = mergeMetadata({
     "max-video-preview": -1,
   },
   openGraph: {
-    title: "New Arrivals | Markline – Latest Men, Women & Kids Footwear",
+    title: "New Arrivals | Markline – Latest Women's Footwear",
     description:
-      "Explore Markline’s new arrivals – stylish men’s shoes, elegant women’s heels, trendy sandals, chic mules & comfortable kids shoes. Shop the latest footwear today.",
+      "Explore Markline’s new arrivals – elegant women’s heels, trendy sandals, chic mules & comfortable flats. Shop the latest women’s footwear today.",
     url: "https://shopmarkline.in/new-arrivals",
   },
   alternates: {

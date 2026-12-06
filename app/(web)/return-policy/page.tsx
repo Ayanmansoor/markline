@@ -58,7 +58,17 @@ function Returnpolicy() {
                     </h2>
 
                     <p className="text-sm md:text-base">
-                        Returns or exchanges are accepted only under the following conditions:
+                        Returns or exchanges are accepted <strong>only</strong> for the following reasons:
+                    </p>
+
+                    <ul className="list-disc list-inside text-sm md:text-base">
+                        <li><strong>Defective Product:</strong> Item received with a manufacturing defect or transit damage</li>
+                        <li><strong>Wrong Product:</strong> Incorrect product or color delivered</li>
+                        <li><strong>Size Issue:</strong> Incorrect size delivered or fit mismatch</li>
+                    </ul>
+
+                    <p className="text-sm md:text-base">
+                        All return or exchange requests must also meet these conditions:
                     </p>
 
                     <ul className="list-disc list-inside text-sm md:text-base">
@@ -68,16 +78,17 @@ function Returnpolicy() {
                         </li>
                         <li>
                             The request must be raised within{" "}
-                            <strong>7 days</strong> of delivery
+                            <strong>2 days (48 hours)</strong> of delivery
                         </li>
                         <li>
-                            Valid photo or video proof must be provided where applicable
+                            Valid unboxing video or clear photo proof must be provided
                         </li>
                     </ul>
 
                     <p className="text-sm md:text-base">
                         Please note: Products showing signs of wear, damage due to misuse,
-                        or improper handling will not be eligible for return or exchange.
+                        or requests raised for reasons other than defective product, wrong product,
+                        or size issue will not be eligible for return or exchange.
                     </p>
                 </section>
 
@@ -111,7 +122,7 @@ function Returnpolicy() {
                     <ol className="list-decimal list-inside text-sm md:text-base">
                         <li>
                             Contact us at{" "}
-                            <strong>stylemarkline@gmail.com</strong> within 7 days of delivery
+                            <strong>stylemarkline@gmail.com</strong> within <strong>2 days</strong> of delivery
                         </li>
                         <li>
                             Share your Order ID, product details, and reason for return
@@ -151,10 +162,15 @@ function Returnpolicy() {
                     </h2>
 
                     <p className="text-sm md:text-base">
-                        Refunds are issued only if an exchange or replacement is not possible.
-                        Approved refunds will be processed to the original payment method
-                        within <strong>5–7 business days</strong> after inspection of the
-                        returned product.
+                        Refunds are issued only after the returned product is received at our facility
+                        and passes physical quality inspection. Approved refunds will be processed to
+                        the original payment method (or bank/UPI for COD orders) within{" "}
+                        <strong>5–7 business days</strong> after product inspection.
+                    </p>
+                    <p className="text-sm md:text-base">
+                        <strong>Non-Refundable Charges:</strong> Only the{" "}
+                        <strong>product price</strong> is refundable. Shipping charges and applicable
+                        taxes (GST) paid on the order are <strong>non-refundable</strong>.
                     </p>
                 </section>
 

@@ -1,6 +1,28 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
+export function resolveBannerHref(banner: {
+  url?: string | null;
+  collection?: { slug?: string | null; gender?: string | null } | null;
+}): string | null {
+  const rawUrl = typeof banner?.url === "string" ? banner.url.trim() : "";
+  if (rawUrl && rawUrl !== "#") {
+    return rawUrl;
+  }
+
+  const colSlug = banner?.collection?.slug?.trim();
+  if (colSlug) {
+    const colGender = (banner.collection?.gender || "women").trim().toLowerCase();
+    return `/collections/${colGender}/${colSlug}`;
+  }
+
+  return null;
+}
+
+export function isExternalHref(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

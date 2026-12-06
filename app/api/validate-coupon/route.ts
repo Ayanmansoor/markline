@@ -82,6 +82,14 @@ export async function POST(req: NextRequest) {
             }, { status: 200 });
         }
 
+        // Block manual redemption of CREATOR-only coupons
+        if (String(coupon.coupon_type || "PUBLIC").toUpperCase() === "CREATOR") {
+            return NextResponse.json({
+                valid: false,
+                message: "This coupon is available through a creator referral link."
+            }, { status: 200 });
+        }
+
         // Check if active
         if (!coupon.is_active) {
             return NextResponse.json({ valid: false, message: "This coupon is inactive" }, { status: 200 });

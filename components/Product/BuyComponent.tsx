@@ -1,13 +1,15 @@
 import { AddressProps, BuyProductProps, forProductsProps, Images, NewForProductsProps, OrderProps, ProductsDataProps } from '@/types/interfaces'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Tag, Palette, Ruler, Package } from 'lucide-react';
+import { Tag, Palette, Ruler, Package, Gift } from 'lucide-react';
 import { safeJsonParse, cn, getCloudflareImageUrl } from '@/lib/utils';
-import { calculateVariantPrice, calculateShippingAndTax } from '@/lib/pricing';
+import { calculateVariantPrice, calculateShippingAndTax, computeCouponDiscount } from '@/lib/pricing';
 import { useConfiguration } from '@/Contexts/Configuration.context';
+import { ConfettiBurst } from '../Common/ConfettiBurst';
 
 function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: NewForProductsProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const { configuration } = useConfiguration();
+  const [confettiTrigger, setConfettiTrigger] = useState(0);
+  const { configuration, creatorOffer } = useConfiguration();
 
   const productImages = useMemo(() => {
     const rawImgs = variant?.image_url || (product as any)?.image_urls || (product as any)?.image_url || [];
@@ -25,9 +27,22 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
   const finalPrice = priceDetails.finalPrice;
   const quantity = product?.quantity || 1;
   const itemSubtotal = finalPrice * quantity;
+  const creatorDiscount = creatorOffer?.valid
+    ? computeCouponDiscount(itemSubtotal, creatorOffer)
+    : 0;
+  const netAfterCreator = Math.max(0, itemSubtotal - creatorDiscount);
+
+  useEffect(() => {
+    if (!creatorOffer?.valid || creatorDiscount <= 0 || !creatorOffer.code || typeof window === 'undefined') return;
+    const key = `mkl_creator_confetti_${creatorOffer.code}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    setConfettiTrigger((c) => c + 1);
+  }, [creatorOffer?.valid, creatorOffer?.code, creatorDiscount]);
+
   const { shipping, tax, grandTotal, taxEnabled, taxRate, shippingEnabled } = useMemo(
-    () => calculateShippingAndTax(itemSubtotal, configuration),
-    [itemSubtotal, configuration]
+    () => calculateShippingAndTax(netAfterCreator, configuration),
+    [netAfterCreator, configuration]
   );
 
   if (!product || (!product.name && !variant)) {
@@ -49,6 +64,7 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
 
   return (
     <div className='w-full bg-white rounded-xl overflow-y-auto'>
+      <ConfettiBurst triggerKey={confettiTrigger} />
       <div className='flex flex-col md:flex-row gap-4 md:gap-6 items-center md:items-stretch'>
         {/* Left Side: Main Image + Thumbnail Column */}
         <div className='w-full md:w-[48%] shrink-0 flex gap-2 sm:gap-3 items-start'>
@@ -169,6 +185,15 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
 
           {/* Total Box */}
           <div className='mt-3 p-3 px-4 bg-gray-50 rounded-xl space-y-1.5'>
+            {creatorDiscount > 0 && (
+              <div className='flex items-center justify-between text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 mb-1'>
+                <span className='flex items-center gap-1.5'>
+                  <Gift size={13} className='shrink-0' />
+                  Creator Offer ({creatorOffer?.code})
+                </span>
+                <span>-₹{creatorDiscount}</span>
+              </div>
+            )}
             {taxEnabled && tax > 0 && (
               <div className='flex items-center justify-between text-xs text-gray-600'>
                 <span>Tax ({taxRate}% GST)</span>

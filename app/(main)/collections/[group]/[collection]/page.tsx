@@ -1,6 +1,6 @@
 
 import CategoryL2page from '@/components/Collection/CollectionPage'
-import { getAllCollectionsBaseOnGender, getaudience } from '@/Supabase/SupabaseApi';
+import { getAllCollectionsBaseOnGender, getaudience, getBannersByCollectionId } from '@/Supabase/SupabaseApi';
 import { mysupabase } from '@/Supabase/SupabaseConfig';
 import { AudienceProps } from '@/types/interfaces';
 import React, { cache } from 'react'
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<{ collectio
     const description =
         collectionData?.seoDescription ||
         audience?.seo_discription ||
-        `Explore Markline footwear collections – ${collectionsSlug} shoes for men, women & kids.`;
+        `Explore Markline women's footwear collections – ${collectionsSlug} heels, sandals, flats & mules for women.`;
 
     const keywords = collectionData?.keywords && collectionData.keywords.length > 0
         ? collectionData.keywords
@@ -121,6 +121,10 @@ async function page({
         count = totalCount || 0;
     }
 
+    const collectionBanners = collectionData
+        ? await getBannersByCollectionId(collectionData.id)
+        : [];
+
     // 3. Fetch all collections for the gender to pass to client component
     const { data: allcollection } = await mysupabase
         .from("collection")
@@ -178,6 +182,7 @@ async function page({
             <CategoryL2page
                 initialProducts={products}
                 initialCollections={{ data: allcollection || [] }}
+                initialBanners={collectionBanners}
                 totalCount={count}
                 currentPage={currentPage}
                 pageSize={PAGE_SIZE}

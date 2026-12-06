@@ -55,21 +55,8 @@ const data = [
   {
     title: "Shop Women’s Formal Shoes, Heels & Sandals  Markline  Footwear",
     discription:
-      "Discover Markline’s women’s formal shoes collection featuring elegant heels, sophisticated sandals & stylish workwear footwear. Shop premium leather designs crafted for timeless comfort and free shipping across India.",
+      "Discover Markline’s women’s formal shoes collection featuring elegant heels, sophisticated sandals & stylish workwear footwear. Shop premium designs crafted for timeless comfort and free shipping across India.",
     slug: "women",
-  },
-  {
-    title:
-      "Shop Men’s Formal Shoes, Oxfords & Loafers  Markline Classic Footwear",
-    discription:
-      "Discover Markline’s men’s formal shoe collection featuring premium leather oxfords, loafers & dress shoes. Handcrafted elegance meets comfort—free shipping across India.",
-    slug: "men",
-  },
-  {
-    title: "Buy Kids’ School Shoes & Formal Footwear  Markline Kids",
-    discription:
-      "Explore Markline Kids’ footwear: durable school shoes, formal pairs & comfortable everyday styles. Designed for growing feet, free shipping across India.",
-    slug: "kids",
   },
 ];
 
@@ -427,9 +414,7 @@ const Productspage: React.FC<ProductsPageProps> = ({
               Types of Footwear for Every Need
             </h2>
             <ul className="list-disc list-inside text-gray-700 space-y-2 text-[11px] sm:text-xs md:text-sm">
-              <li><strong>For Men:</strong> Office shoes, loafers, casual slip-ons, ethnic wedding footwear and durable daily wear shoes.</li>
-              <li><strong>For Women:</strong> Comfortable heels, wedges, flats, sandals, festive footwear and stylish everyday shoes.</li>
-              <li><strong>For Kids:</strong> Soft, lightweight, flexible and durable shoes for school, play and daily comfort.</li>
+              <li><strong>For Women:</strong> Comfortable heels, wedges, flats, sandals, mules, festive footwear and stylish everyday shoes.</li>
               <li><strong>Occasion Based:</strong> Casual wear, office wear, party wear, travel shoes and wedding footwear collections.</li>
             </ul>
           </section>
@@ -502,14 +487,8 @@ const Productspage: React.FC<ProductsPageProps> = ({
               </div>
             </div>
             <div className="w-full relative h-auto flex flex-wrap items-center gap-2">
-              <Link href={"/collections/men"} className="text-[11px] sm:text-sm font-semibold text-orange-600 px-3 border-primary">
-                Men Shoes
-              </Link>
               <Link href={"/collections/women"} className="text-[11px] sm:text-sm font-semibold text-orange-600 px-3 border-primary">
                 Women Shoes
-              </Link>
-              <Link href={"/collections/kids"} className="text-[11px] sm:text-sm font-semibold text-orange-600 px-3 border-primary">
-                Kids Shoes
               </Link>
               <Link href={"/collections/best-sellers"} className="text-[11px] sm:text-sm font-semibold text-orange-600 px-3 border-primary">
                 Best Seller

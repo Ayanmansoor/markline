@@ -57,7 +57,7 @@ const allSizes = [
 function ProductAbout({ product, variant, onVariantChange, initialReviews }: ProductMainAboutProps & { initialReviews?: any[] }) {
     const { addToCart, isInCart, updateQuantity, getCartProduct } = useCartContext();
     const { isProductInWishlist } = useWishlists();
-    const { configuration, discounts } = useConfiguration();
+    const { configuration, discounts, creatorOffer } = useConfiguration();
     const onlineOffer = useMemo(() => getProductCardOnlineDiscount(discounts), [discounts]);
     const pathname = usePathname();
     /* ---------- local state ------------- */
@@ -547,14 +547,32 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                                         <span>₹{payableTotal.toLocaleString('en-IN')}</span>
                                     </div>
                                     {onlineDiscountPreview.amount > 0 && (
-                                        <div className='flex justify-between text-xs font-semibold text-[#006663] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2'>
-                                            <span>Pay Online ({onlineDiscountPreview.percent}% extra off)</span>
-                                            <span>
-                                                ₹{calculateShippingAndTax(Math.max(0, itemSubtotal - onlineDiscountPreview.amount), configuration).grandTotal.toLocaleString('en-IN')}
-                                            </span>
+                                        <div className='space-y-1.5'>
+                                            <div className='flex justify-between text-xs font-semibold text-[#006663] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2'>
+                                                <span>Pay Online (Extra ₹{onlineDiscountPreview.amount} off)</span>
+                                                <span>
+                                                    ₹{calculateShippingAndTax(Math.max(0, itemSubtotal - onlineDiscountPreview.amount), configuration).grandTotal.toLocaleString('en-IN')}
+                                                </span>
+                                            </div>
+                                            {itemSubtotal < 2000 && (
+                                                <p className='text-[11px] text-[#006663] px-1'>
+                                                    {itemSubtotal < 800
+                                                        ? `Add ₹${Math.ceil(800 - itemSubtotal).toLocaleString('en-IN')} more to unlock ₹30 flat off (₹100 off at ₹2,000+) on Pay Online`
+                                                        : `Add ₹${Math.ceil(2000 - itemSubtotal).toLocaleString('en-IN')} more to unlock ₹100 flat off on Pay Online`}
+                                                </p>
+                                            )}
                                         </div>
                                     )}
-                                    {shippingEnabled && freeDeliveryEnabled && shippingCharge > 0 && freeDeliveryMinAmount > itemSubtotal && (
+                                    {creatorOffer?.valid && (
+                            <p className='mt-1.5 text-xs font-semibold text-zinc-900'>
+                                Creator Offer ({creatorOffer.code}): Extra{' '}
+                                {creatorOffer.discount_type?.toUpperCase() === 'PERCENTAGE'
+                                    ? `${creatorOffer.discount_value}%`
+                                    : `₹${creatorOffer.discount_value}`}{' '}
+                                off applied at checkout
+                            </p>
+                        )}
+                        {shippingEnabled && freeDeliveryEnabled && shippingCharge > 0 && freeDeliveryMinAmount > itemSubtotal && (
                                         <div className='mt-2 rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-amber-900'>
                                             Add <strong>₹{Math.ceil(freeDeliveryMinAmount - itemSubtotal).toLocaleString('en-IN')}</strong> more to unlock <strong>FREE delivery</strong> and save ₹{shippingCharge}!
                                         </div>
@@ -590,6 +608,15 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                             </p>
                         )}
 
+                        {creatorOffer?.valid && (
+                            <p className='mt-1.5 text-xs font-semibold text-zinc-900'>
+                                Creator Offer ({creatorOffer.code}): Extra{' '}
+                                {creatorOffer.discount_type?.toUpperCase() === 'PERCENTAGE'
+                                    ? `${creatorOffer.discount_value}%`
+                                    : `₹${creatorOffer.discount_value}`}{' '}
+                                off applied at checkout
+                            </p>
+                        )}
                         {shippingEnabled && freeDeliveryEnabled && shippingCharge > 0 && freeDeliveryMinAmount > itemSubtotal && (
                             <div className='mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950'>
                                 <div className='flex items-center gap-2'>
@@ -788,11 +815,9 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                             className='w-full h-12 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
                         >
                             <span>
-                                {onlineDiscountPreview.percent > 0
-                                    ? `Buy Now & Get Extra ${onlineDiscountPreview.percent}% Off`
-                                    : onlineOffer?.discount_persent
-                                        ? `Buy Now & Get Extra ${onlineOffer.discount_persent}% Off`
-                                        : 'Buy Now'}
+                                {onlineDiscountPreview.amount > 0
+                                    ? `Buy Now & Save ₹${onlineDiscountPreview.amount} Online`
+                                    : 'Buy Now'}
                             </span>
                             <span className='flex items-center -space-x-1.5 shrink-0'>
                                 <img

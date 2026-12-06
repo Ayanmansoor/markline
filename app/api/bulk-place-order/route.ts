@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, isPromoActive } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isPromoActive } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
-import { triggerCreatorOrderAttribution } from "@/lib/referrals";
+import { triggerCreatorOrderAttribution, resolveActiveCreatorAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
@@ -57,33 +57,6 @@ export async function POST(req: NextRequest) {
             dbVariants = data || [];
         }
 
-        let dbCoupon: any = null;
-        const couponCode = order_header?.coupon_code;
-        if (couponCode) {
-            const { data } = await mysupabase
-                .from("coupons")
-                .select("*")
-                .ilike("code", couponCode.trim())
-                .eq("is_active", true)
-                .maybeSingle();
-            if (data && (!data.starts_at || new Date(data.starts_at) <= new Date()) && (!data.expires_at || new Date(data.expires_at) >= new Date())) {
-                dbCoupon = data;
-            } else {
-                const { data: discountCoupon } = await mysupabase
-                    .from("discounts")
-                    .select("*")
-                    .ilike("code", couponCode.trim())
-                    .maybeSingle();
-                if (discountCoupon && isPromoActive(discountCoupon) && (!discountCoupon.discount_type || String(discountCoupon.discount_type).toUpperCase() === "COUPON")) {
-                    dbCoupon = {
-                        discount_value: discountCoupon.discount_persent,
-                        discount_type: discountCoupon.inPercent !== false ? "PERCENTAGE" : "FLAT",
-                        minimum_order_amount: discountCoupon.isMinimumRequirement ? discountCoupon.purchase_amount : 0,
-                    };
-                }
-            }
-        }
-
         let serverSubtotal = 0;
         let serverDiscountAmount = 0;
         const validatedItems = itemsList.map(item => {
@@ -114,24 +87,61 @@ export async function POST(req: NextRequest) {
             };
         });
 
-        let couponDiscount = 0;
-        if (dbCoupon) {
-            const minOrderAmt = Number((dbCoupon as any).minimum_order_amount || 0);
-            if (minOrderAmt <= 0 || serverSubtotal >= minOrderAmt) {
-                const couponVal = Number((dbCoupon as any).discount_value || 0);
-                const type = String((dbCoupon as any).discount_type || '').toUpperCase();
-                const isPercent = type === 'PERCENTAGE' || type === 'PERCENT';
+        const orderUserId = order_header?.user_id || firstItem.user_id || null;
+        const visitorToken = req.cookies.get("mkl_ref_visitor")?.value;
+        const creatorAttribution = await resolveActiveCreatorAttribution(visitorToken, orderUserId);
 
-                if (isPercent) {
-                    couponDiscount = serverSubtotal * (couponVal / 100);
-                    const maxDiscount = Number((dbCoupon as any).maximum_discount_amount || 0);
-                    if (maxDiscount > 0 && couponDiscount > maxDiscount) {
-                        couponDiscount = maxDiscount;
-                    }
-                } else {
-                    couponDiscount = couponVal;
+        let appliedCouponCode: string | null = null;
+        let couponDiscount = 0;
+
+        // 1. Auto-apply valid CREATOR audience coupon if eligible (1 coupon per order)
+        if (creatorAttribution?.isCouponValid && creatorAttribution.coupon) {
+            const creatorCouponAmt = computeCouponDiscount(serverSubtotal, creatorAttribution.coupon);
+            if (creatorCouponAmt > 0) {
+                couponDiscount = creatorCouponAmt;
+                appliedCouponCode = creatorAttribution.coupon.code;
+            }
+        }
+
+        // 2. Otherwise validate manually entered PUBLIC coupon
+        const couponCode = order_header?.coupon_code;
+        if (!appliedCouponCode && couponCode) {
+            let dbCoupon: any = null;
+            const { data } = await mysupabase
+                .from("coupons")
+                .select("*")
+                .ilike("code", couponCode.trim())
+                .eq("is_active", true)
+                .maybeSingle();
+
+            if (
+                data &&
+                String(data.coupon_type || "PUBLIC").toUpperCase() !== "CREATOR" &&
+                (!data.starts_at || new Date(data.starts_at) <= new Date()) &&
+                (!data.expires_at || new Date(data.expires_at) >= new Date())
+            ) {
+                dbCoupon = data;
+            } else if (!data) {
+                const { data: discountCoupon } = await mysupabase
+                    .from("discounts")
+                    .select("*")
+                    .ilike("code", couponCode.trim())
+                    .maybeSingle();
+                if (discountCoupon && isPromoActive(discountCoupon) && (!discountCoupon.discount_type || String(discountCoupon.discount_type).toUpperCase() === "COUPON")) {
+                    dbCoupon = {
+                        code: discountCoupon.code,
+                        discount_value: discountCoupon.discount_persent,
+                        discount_type: discountCoupon.inPercent !== false ? "PERCENTAGE" : "FLAT",
+                        minimum_order_amount: discountCoupon.isMinimumRequirement ? discountCoupon.purchase_amount : 0,
+                    };
                 }
-                couponDiscount = Math.min(couponDiscount, serverSubtotal);
+            }
+
+            if (dbCoupon) {
+                couponDiscount = computeCouponDiscount(serverSubtotal, dbCoupon);
+                if (couponDiscount > 0) {
+                    appliedCouponCode = dbCoupon.code || couponCode;
+                }
             }
         }
 
@@ -175,7 +185,7 @@ export async function POST(req: NextRequest) {
             grand_total: serverGrandTotal,
             fulfillment_status: 'Pending',
             return_status: 'None',
-            coupon_code: couponCode || null,
+            coupon_code: appliedCouponCode,
         };
 
         // 3. Insert into `orders`
@@ -223,7 +233,11 @@ export async function POST(req: NextRequest) {
             order_items: insertedItems
         };
 
-        return NextResponse.json({ success: true, data: fullOrder }, { status: 200 });
+        const response = NextResponse.json({ success: true, data: fullOrder }, { status: 200 });
+        if (orderMode === "CASH") {
+            clearReferralVisitorCookie(response);
+        }
+        return response;
 
     } catch (error: any) {
         console.error("Server error placing bulk order:", error);
