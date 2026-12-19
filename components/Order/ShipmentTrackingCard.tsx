@@ -3,10 +3,13 @@ import React, { useState } from 'react'
 import { ShipmentProps } from '@/types/interfaces'
 import { Truck, ExternalLink, Copy, Check, Calendar, PackageCheck, AlertCircle, FileText, Download } from 'lucide-react'
 import { toast } from 'sonner'
+import { isCancelledStatus, reverseShipments, sortForwardShipments } from '@/lib/orderTracking'
 
 interface ShipmentTrackingCardProps {
     shipments?: ShipmentProps[] | ShipmentProps | any;
     className?: string;
+    // When the order itself is cancelled, do not say the package is being prepared.
+    isOrderCancelled?: boolean;
 }
 
 const formatDate = (isoString?: string | null) => {
@@ -33,12 +36,14 @@ const getStatusBadgeClass = (status?: string) => {
     return 'bg-amber-50 text-amber-700 border-amber-200';
 };
 
-export function ShipmentTrackingCard({ shipments, className }: ShipmentTrackingCardProps) {
+export function ShipmentTrackingCard({ shipments, className, isOrderCancelled }: ShipmentTrackingCardProps) {
     const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
-    const shipmentsList: ShipmentProps[] = Array.isArray(shipments)
-        ? shipments
-        : (shipments && typeof shipments === 'object' ? [shipments] : []);
+    // Forward shipments first (the active one on top), then return pickups.
+    const forwardList: ShipmentProps[] = sortForwardShipments(shipments);
+    const returnList: ShipmentProps[] = reverseShipments(shipments);
+    const shipmentsList: ShipmentProps[] = [...forwardList, ...returnList];
+    const hasActiveForward = forwardList.some((s) => !isCancelledStatus(s.shipment_status));
 
     const handleCopyAWB = (awb: string, index: number) => {
         if (!awb) return;
@@ -48,31 +53,36 @@ export function ShipmentTrackingCard({ shipments, className }: ShipmentTrackingC
         setTimeout(() => setCopiedIndex(null), 2000);
     };
 
-    if (shipmentsList.length === 0) {
-        return (
-            <div className={`bg-white border border-gray-200 rounded-2xl p-5 md:p-6 shadow-xs flex flex-col gap-3 ${className || ''}`}>
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200/60">
-                        <Truck size={20} className="animate-pulse" />
-                    </div>
-                    <div className="flex flex-col">
-                        <h3 className="text-sm font-bold text-gray-900 tracking-tight">Preparing for Dispatch</h3>
-                        <p className="text-xs text-gray-500 font-medium">Your package is being processed in our warehouse.</p>
-                    </div>
+    const preparingCard = (
+        <div className={`bg-white border border-gray-200 rounded-2xl p-5 md:p-6 shadow-xs flex flex-col gap-3 ${className || ''}`}>
+            <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200/60">
+                    <Truck size={20} className="animate-pulse" />
                 </div>
-                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 font-medium leading-relaxed">
-                    Real-time courier details (Courier Partner, AWB Tracking Code, and Live Tracking Link) will appear here as soon as your package is picked up by our logistics partner.
-                </p>
+                <div className="flex flex-col">
+                    <h3 className="text-sm font-bold text-gray-900 tracking-tight">Preparing for Dispatch</h3>
+                    <p className="text-xs text-gray-500 font-medium">Your package is being processed in our warehouse.</p>
+                </div>
             </div>
-        );
+            <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 font-medium leading-relaxed">
+                Real-time courier details (Courier Partner, AWB Tracking Code, and Live Tracking Link) will appear here as soon as your package is picked up by our logistics partner.
+            </p>
+        </div>
+    );
+
+    if (shipmentsList.length === 0) {
+        return isOrderCancelled ? null : preparingCard;
     }
 
     return (
         <div className={`flex flex-col gap-4 ${className || ''}`}>
+            {!hasActiveForward && !isOrderCancelled && preparingCard}
             {shipmentsList.map((shipment, index) => {
+                const isReturn = index >= forwardList.length;
+                const isCancelledShipment = isCancelledStatus(shipment.shipment_status);
                 const courierName = shipment.courier_name || shipment.provider || 'Courier Partner';
                 const awbCode = shipment.awb_code || shipment.tracking_number || '';
-                const trackingUrl = shipment.tracking_url;
+                const trackingUrl = isCancelledShipment ? null : shipment.tracking_url;
                 const status = shipment.shipment_status || 'Pending';
                 const badgeStyle = getStatusBadgeClass(status);
 
@@ -82,7 +92,16 @@ export function ShipmentTrackingCard({ shipments, className }: ShipmentTrackingC
                 const delivered = formatDate(shipment.delivered_at);
 
                 return (
-                    <div key={shipment.id || index} className="bg-white border border-gray-200 rounded-2xl p-5 md:p-6 shadow-xs flex flex-col gap-4">
+                    <div
+                        key={shipment.id || index}
+                        data-shipment-kind={isReturn ? 'return' : (isCancelledShipment ? 'cancelled' : 'forward')}
+                        className={`bg-white border border-gray-200 rounded-2xl p-5 md:p-6 shadow-xs flex flex-col gap-4 ${isCancelledShipment ? 'opacity-60' : ''}`}
+                    >
+                        {(isReturn || isCancelledShipment) && (
+                            <span className={`self-start text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${isReturn ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+                                {isReturn ? 'Return Pickup' : 'Cancelled Shipment (no longer active)'}
+                            </span>
+                        )}
                         {/* Header: Courier & Status Badge */}
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
                             <div className="flex items-center gap-2.5">

@@ -34,7 +34,6 @@ import LoadRazorpay from '@/utils/loadrazorpay'
 import { StateCombobox } from '../FormComponents/StateCombobox'
 import { CityNameCombobox } from '../FormComponents/CityNameCombobox'
 import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder'
-import SendMail from '@/lib/SendMailHelper'
 import { toast } from 'sonner'
 import { useCartContext } from '@/Contexts/Cart.context'
 import { getSelectedAddress } from '@/Supabase/SupabaseApi'
@@ -372,7 +371,6 @@ function SheetCartForm({ setConfirm, setOrderID, closeSheet }: SheetCartFormProp
             setOrderSub(false)
             await UpdateLocalstorageForOrder()
             clearCart()
-            // await SendMail({ data: data.data });
 
 
         }

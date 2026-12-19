@@ -9,6 +9,7 @@ export interface UserConfirmationEmailParams {
   state?: string;
   pin?: string;
   createdDate?: string;
+  isCod?: boolean;
 }
 
 export function getUserConfirmationEmailTemplate({
@@ -21,6 +22,7 @@ export function getUserConfirmationEmailTemplate({
   city = "",
   state = "",
   pin = "",
+  isCod = false,
 }: UserConfirmationEmailParams): { subject: string; html: string } {
   const shortId = orderId.length > 8 ? orderId.slice(0, 8).toUpperCase() : orderId.toUpperCase();
   const formattedTotal = grandTotal
@@ -118,7 +120,7 @@ export function getUserConfirmationEmailTemplate({
                       ${formattedTotal ? `
                       <tr>
                         <td style="padding-bottom: 8px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">
-                          Total Amount Paid
+                          ${isCod ? "Amount to Pay on Delivery" : "Total Amount Paid"}
                         </td>
                       </tr>
                       <tr>

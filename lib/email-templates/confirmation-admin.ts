@@ -10,6 +10,7 @@ export interface AdminConfirmationEmailParams {
   city?: string;
   state?: string;
   pin?: string;
+  isCod?: boolean;
 }
 
 export function getAdminConfirmationEmailTemplate({
@@ -24,6 +25,7 @@ export function getAdminConfirmationEmailTemplate({
   city = "",
   state = "",
   pin = "",
+  isCod = false,
 }: AdminConfirmationEmailParams): { subject: string; html: string } {
   const shortId = orderId.length > 8 ? orderId.slice(0, 8).toUpperCase() : orderId.toUpperCase();
   const formattedTotal = grandTotal
@@ -41,6 +43,9 @@ export function getAdminConfirmationEmailTemplate({
         return `<li><strong>${pName}</strong> — Qty: ${qty}</li>`;
       }).join("")
     : "<li>Markline Product</li>";
+
+  const cmsBaseUrl = process.env.CMS_API_BASE_URL?.replace(/\/$/, "");
+  const cmsOrdersUrl = cmsBaseUrl ? `${cmsBaseUrl}/orders` : "";
 
   const html = `
 <!DOCTYPE html>
@@ -72,7 +77,7 @@ export function getAdminConfirmationEmailTemplate({
           <tr>
             <td style="padding: 32px 30px;">
               <p style="margin: 0 0 20px 0; font-size: 14px; color: #475569; font-weight: 500;">
-                A new order has been placed and payment confirmed. Review the details below:
+                ${isCod ? "A new Cash on Delivery order has been placed. Payment is not collected yet." : "A new order has been placed and payment confirmed."} Review the details below:
               </p>
 
               <!-- Order Overview Card -->
@@ -122,11 +127,13 @@ export function getAdminConfirmationEmailTemplate({
               </div>
 
               <!-- Action Link -->
+              ${cmsOrdersUrl ? `
               <div style="text-align: center;">
-                <a href="http://192.168.0.107:3001/orders" target="_blank" style="display: inline-block; background-color: #09090b; color: #ffffff; text-decoration: none; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;">
+                <a href="${cmsOrdersUrl}" target="_blank" style="display: inline-block; background-color: #09090b; color: #ffffff; text-decoration: none; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;">
                   Process Order in CMS
                 </a>
               </div>
+              ` : ''}
             </td>
           </tr>
 

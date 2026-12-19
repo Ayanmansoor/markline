@@ -20,6 +20,16 @@ import { calculateVariantPrice, getProductCardOnlineDiscount } from "@/lib/prici
 import { useDiscounts } from "@/Contexts/Configuration.context";
 import { getCloudflareImageUrl, safeJsonParse } from "@/lib/utils";
 
+function getFirstVariantColor(variant?: ProductVariant): Colors | undefined {
+  const raw: any = variant?.colors;
+  const colors = Array.isArray(raw)
+    ? raw.map((c: any) => (typeof c === "string" ? safeJsonParse(c) : c)).filter(Boolean)
+    : typeof raw === "string"
+      ? safeJsonParse(raw) || []
+      : [];
+  return colors[0];
+}
+
 function ProductCard({ product, url = "product" }: newProductsProps) {
   const { addToWishlist, removeFromWishlist, wishlist, isProductInWishlist } =
     useWishlists();
@@ -32,8 +42,21 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(
     product?.product_variants?.[0]
   );
-  const [StringifyImages, setStringifyImages] = useState<Images[]>([]);
-  const [selectedColor, setSelectedColor] = useState<Colors>();
+  // Derived during render (not in an effect) so images are part of the server HTML
+  const StringifyImages = useMemo<Images[]>(
+    () =>
+      Array.isArray(selectedVariant?.image_url)
+        ? selectedVariant.image_url
+          .map((item: any) =>
+            typeof item === "string" ? safeJsonParse(item) : item
+          )
+          .filter(Boolean)
+        : [],
+    [selectedVariant]
+  );
+  const [selectedColor, setSelectedColor] = useState<Colors | undefined>(() =>
+    getFirstVariantColor(product?.product_variants?.[0])
+  );
   const [isInWishlist, setIsInWishlist] = useState<boolean>(false);
 
   const priceDetails = useMemo(() => {
@@ -50,39 +73,8 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
   }, [product]);
 
   useEffect(() => {
-    if (
-      !product ||
-      !product.product_variants ||
-      product.product_variants.length === 0
-    )
-      return;
-    try {
-      const parsedImages: Images[] = Array.isArray(selectedVariant?.image_url)
-        ? selectedVariant.image_url
-          .map((item: any) =>
-            typeof item === "string" ? safeJsonParse(item) : item
-          )
-          .filter(Boolean)
-        : [];
-
-      setStringifyImages(parsedImages);
-
-      // Initialize selected color from current variant if not set
-      if (selectedVariant?.colors) {
-        const variantColors: Colors[] = Array.isArray(selectedVariant.colors)
-          ? selectedVariant.colors
-            .map((c: any) => (typeof c === "string" ? safeJsonParse(c) : c))
-            .filter(Boolean)
-          : typeof selectedVariant.colors === "string"
-            ? safeJsonParse(selectedVariant.colors) || []
-            : [];
-        if (variantColors[0]) {
-          setSelectedColor(variantColors[0]);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to parse variant data:", error);
-    }
+    const firstColor = getFirstVariantColor(selectedVariant);
+    if (firstColor) setSelectedColor(firstColor);
   }, [selectedVariant]);
 
   useEffect(() => {

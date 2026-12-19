@@ -149,6 +149,8 @@ function AddToCardPopver({ children, currentProduct, addToWhishlistCB, currentVa
                 id: currentVariant?.id,
                 sku: currentVariant?.sku || "",
                 price: currentVariant?.price || 0,
+                mrp: currentVariant?.mrp,
+                retail_price: currentVariant?.retail_price,
                 stock: currentVariant?.stock || 0,
                 image_url: parsedImages,
                 is_active: currentVariant?.is_active ?? true,

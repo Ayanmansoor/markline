@@ -1,6 +1,8 @@
-import { GenerateInvoice } from "@/lib/GenerateInvoice";
+import { canDownloadInvoice, GenerateInvoice } from "@/lib/GenerateInvoice";
 
 export default function OrderDetails({ order }) {
+    if (!canDownloadInvoice(order)) return null;
+
     return (
         <button
             onClick={() => GenerateInvoice(order)}

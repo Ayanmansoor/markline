@@ -16,8 +16,7 @@ import { getProductData, getRelatedProducts } from '@/Supabase/SupabaseApi'
 import ProductCardSkeleton from '../Skeleton/ProductCardSkeleton'
 import { useWishlists } from '@/Contexts/wishlist'
 import OrderConfirmed from '../Common/OrderConfirm'
-import { Images, ProductVariant } from '@/types/interfaces'
-import { safeJsonParse } from '@/lib/utils'
+import { ProductVariant } from '@/types/interfaces'
 
 interface ProductPageProps {
   initialProduct?: any;
@@ -27,8 +26,10 @@ interface ProductPageProps {
 
 function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }: ProductPageProps) {
 
-  const [stringifyImages, setStringifyImages] = useState<any[]>([]); // default to empty array
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(); // initially null
+  // Start with the first variant so the gallery and buy panel are in the server HTML
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(
+    initialProduct?.product_variants?.[0]
+  );
 
   const { slug } = useParams();
   const productslug = Array.isArray(slug) ? slug[0] : slug;
@@ -51,20 +52,6 @@ function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }:
       setSelectedVariant(product.product_variants[0]);
     }
   }, [product]);
-
-  useEffect(() => {
-    if (!selectedVariant?.image_url) return;
-
-    try {
-      const parsedImages: Images[] = Array.isArray(selectedVariant.image_url)
-        ? selectedVariant.image_url.map((item: any) => typeof item === "string" ? safeJsonParse(item) : item).filter(Boolean)
-        : [];
-
-      setStringifyImages(parsedImages);
-    } catch (error) {
-      console.error("Failed to parse variant images:", error);
-    }
-  }, [selectedVariant]);
 
   // Safe conditional rendering (no hook inside this)
 

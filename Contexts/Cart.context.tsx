@@ -53,6 +53,8 @@ export interface newCartItem {
 
 interface CartContextProps {
   cart: newCartItem[];
+  /** False until the saved cart and its current prices have been loaded */
+  isReady: boolean;
   addToCart: (item: newCartItem) => void;
   removeFromCart: ({ productId, colorName, size }: { productId: number; colorName: Colors | undefined; size: Sizes | undefined }) => void;
   updateQuantity: ({ productId, colorName, size, quantity }: { productId: number; colorName: Colors; size: Sizes; quantity: number }) => void;
@@ -151,6 +153,48 @@ function cartItemToRow(item: newCartItem, uid: string) {
   };
 }
 
+/**
+ * Saved carts keep the price from the day an item was added, but checkout charges today's price.
+ * Returns a function that puts the current price, discount and stock on each item. It is applied
+ * to the latest cart, so an item added while prices load is not lost.
+ */
+async function loadCurrentPrices(items: newCartItem[]): Promise<(cart: newCartItem[]) => newCartItem[]> {
+  const unchanged = (cart: newCartItem[]) => cart;
+  const ids = Array.from(new Set(items.map((i) => i.variant?.id).filter(Boolean)));
+  if (ids.length === 0) return unchanged;
+
+  const { data, error } = await mysupabase
+    .from('product_variants')
+    .select('id, price, mrp, retail_price, stock, discount_key, discounts:discount_key(*)')
+    .in('id', ids);
+
+  if (error || !data) {
+    console.error('Cart: could not load current prices:', error);
+    return unchanged;
+  }
+
+  const current = new Map(data.map((v: any) => [String(v.id), v]));
+  return (cart) =>
+    cart.map((item) => {
+      const variant = current.get(String(item.variant?.id));
+      return variant ? { ...item, variant: { ...item.variant, ...variant } } : item;
+    });
+}
+
+const isSameCartItem = (a: newCartItem, b: newCartItem) =>
+  a.variant?.id === b.variant?.id &&
+  a.variant?.selectedColor?.name === b.variant?.selectedColor?.name &&
+  a.variant?.selectedSize?.size === b.variant?.selectedSize?.size;
+
+function readGuestCart(): newCartItem[] {
+  try {
+    const parsed = safeJsonParse(localStorage.getItem('cart') || '[]', []);
+    return Array.isArray(parsed) ? (parsed.map(migrateOldCartItem).filter(Boolean) as newCartItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 // --- Provider ---
 
 export const CartProvider = ({ children }: { children: ReactNode }) => {
@@ -158,6 +202,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   const [cart, setCart] = useState<newCartItem[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const prevUserIdRef = useRef<string | null>(null);
 
   // ─── Supabase helpers (background sync) ───────────────────────────────────
@@ -176,27 +221,25 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     return (data || []).map(rowToCartItem);
   }
 
-  async function migrateGuestCartToSupabase(uid: string) {
-    try {
-      const stored = localStorage.getItem('cart');
-      if (!stored) return;
-      const guestItems: any[] = safeJsonParse(stored, []) || [];
-      if (!guestItems.length) return;
+  /** Saves the guest cart to the account. Returns the items that could NOT be saved. */
+  async function migrateGuestCartToSupabase(uid: string): Promise<newCartItem[]> {
+    const guestItems = readGuestCart();
+    if (guestItems.length === 0) return [];
 
-      const migrated = guestItems.map(migrateOldCartItem).filter(Boolean) as newCartItem[];
+    const { error } = await mysupabase
+      .from('cart')
+      .upsert(
+        guestItems.map((item) => cartItemToRow(item, uid)),
+        { onConflict: 'user_id,variant_id,selected_color_name,selected_size' }
+      );
 
-      if (migrated.length > 0) {
-        await mysupabase
-          .from('cart')
-          .upsert(
-            migrated.map((item) => cartItemToRow(item, uid)),
-            { onConflict: 'user_id,variant_id,selected_color_name,selected_size' }
-          );
-      }
-      localStorage.removeItem('cart');
-    } catch (err) {
-      console.error('Error migrating guest cart:', err);
+    if (error) {
+      // Keep the local copy: it is saved again on the next visit
+      console.error('Error saving guest cart:', error);
+      return guestItems;
     }
+    localStorage.removeItem('cart');
+    return [];
   }
 
   // ─── Auth sync via AuthProvider (avoids duplicate getSession calls) ────────
@@ -212,32 +255,35 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
 
       if (nextUid) {
         setUserId(nextUid);
-        if (isInitialized && !prevUid) {
-          await migrateGuestCartToSupabase(nextUid);
-        }
-        const items = await fetchCartFromSupabase(nextUid);
+        const unsaved = await migrateGuestCartToSupabase(nextUid);
+        const saved = await fetchCartFromSupabase(nextUid);
+        const items = [...saved, ...unsaved.filter((u) => !saved.some((s) => isSameCartItem(s, u)))];
         if (!cancelled) {
           setCart(items);
           setIsInitialized(true);
+        }
+        const applyPrices = await loadCurrentPrices(items);
+        if (!cancelled) {
+          setCart(applyPrices);
+          setIsReady(true);
         }
       } else {
         setUserId(null);
         if (prevUid) {
           setCart([]);
           localStorage.removeItem('cart');
-        } else {
-          try {
-            const stored = localStorage.getItem('cart');
-            if (stored) {
-              const parsed = safeJsonParse(stored, []);
-              const migrated = Array.isArray(parsed)
-                ? parsed.map(migrateOldCartItem).filter(Boolean) as newCartItem[]
-                : [];
-              if (!cancelled) setCart(migrated);
-            }
-          } catch { /* ignore */ }
+          setIsInitialized(true);
+          setIsReady(true);
+          return;
         }
-        if (!cancelled) setIsInitialized(true);
+        const items = readGuestCart();
+        setCart(items);
+        setIsInitialized(true);
+        const applyPrices = await loadCurrentPrices(items);
+        if (!cancelled) {
+          setCart(applyPrices);
+          setIsReady(true);
+        }
       }
     }
 
@@ -258,13 +304,8 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   // ─── Cart Actions (Optimistic — UI first, Supabase in background) ──────────
 
   const addToCart = (item: newCartItem) => {
-    const exists = cart.some(
-      (i) =>
-        i.variant?.id === item.variant?.id &&
-        i.variant?.selectedColor?.name === item.variant?.selectedColor?.name &&
-        i.variant?.selectedSize?.size === item.variant?.selectedSize?.size
-    );
-    
+    const exists = cart.some((i) => isSameCartItem(i, item));
+
     if (exists) return;
 
     // ✅ Update UI immediately (optimistic)
@@ -435,6 +476,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     <CartContext.Provider
       value={{
         cart,
+        isReady,
         addToCart,
         removeFromCart,
         updateQuantity,

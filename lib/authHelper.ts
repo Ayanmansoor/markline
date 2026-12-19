@@ -117,33 +117,8 @@ export async function getAuthenticatedUser(req?: Request | NextRequest): Promise
       return { user: data.user, error: null };
     }
 
-    // 5. Fallback JWT unexpired payload check if Supabase Auth had a transient failure
-    try {
-      const parts = token.split(".");
-      if (parts.length === 3) {
-        const payloadStr = Buffer.from(parts[1], "base64").toString("utf8");
-        const payload = JSON.parse(payloadStr);
-        const now = Math.floor(Date.now() / 1000);
-
-        if (payload.exp && payload.exp > now && payload.sub && payload.aud === "authenticated") {
-          const fallbackUser: User = {
-            id: payload.sub,
-            app_metadata: payload.app_metadata || {},
-            user_metadata: payload.user_metadata || {},
-            aud: payload.aud,
-            created_at: new Date((payload.iat || now) * 1000).toISOString(),
-            email: payload.email,
-            phone: payload.phone,
-            role: payload.role || "authenticated",
-            updated_at: new Date().toISOString(),
-          };
-          return { user: fallbackUser, error: null };
-        }
-      }
-    } catch {
-      // Ignore fallback decode errors
-    }
-
+    // Never fall back to decoding the JWT here: an unverified payload can be forged
+    // with any user ID. If Supabase cannot confirm the token, the request is unauthenticated.
     return { user: null, error: error?.message || "Invalid or expired authentication token" };
   } catch (err: any) {
     return { user: null, error: err?.message || "Authentication error" };

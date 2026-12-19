@@ -26,7 +26,6 @@ import { getCurrentUserOrders, getSelectedAddress } from '@/Supabase/SupabaseApi
 import axios from 'axios';
 import LoadRazorpay from '@/utils/loadrazorpay';
 import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder';
-import SendMail from '@/lib/SendMailHelper';
 import { ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { PaymentMethodSelector, PaymentMethodOption } from './PaymentMethodSelector';
@@ -267,7 +266,6 @@ function CartSheet({ children }: {
             setOrderSub(false);
             await UpdateLocalstorageForOrder();
             clearCart();
-            // await SendMail({ data: data.data });
         } catch (error) {
             console.error("Bulk order submission failed:", error);
         }

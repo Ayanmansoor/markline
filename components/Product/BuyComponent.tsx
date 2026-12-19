@@ -2,7 +2,7 @@ import { AddressProps, BuyProductProps, forProductsProps, Images, NewForProducts
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tag, Palette, Ruler, Package, Gift } from 'lucide-react';
 import { safeJsonParse, cn, getCloudflareImageUrl } from '@/lib/utils';
-import { calculateVariantPrice, calculateShippingAndTax, computeCouponDiscount } from '@/lib/pricing';
+import { calculateVariantPrice, calculateShippingAndTax, computeCouponDiscount, getTaxLabel } from '@/lib/pricing';
 import { useConfiguration } from '@/Contexts/Configuration.context';
 import { ConfettiBurst } from '../Common/ConfettiBurst';
 
@@ -40,7 +40,7 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
     setConfettiTrigger((c) => c + 1);
   }, [creatorOffer?.valid, creatorOffer?.code, creatorDiscount]);
 
-  const { shipping, tax, grandTotal, taxEnabled, taxRate, shippingEnabled } = useMemo(
+  const { shipping, tax, grandTotal, taxEnabled, taxIncluded, taxRate, shippingEnabled } = useMemo(
     () => calculateShippingAndTax(netAfterCreator, configuration),
     [netAfterCreator, configuration]
   );
@@ -196,8 +196,8 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
             )}
             {taxEnabled && tax > 0 && (
               <div className='flex items-center justify-between text-xs text-gray-600'>
-                <span>Tax ({taxRate}% GST)</span>
-                <span className='font-semibold text-gray-900'>+₹{tax}</span>
+                <span>{getTaxLabel(taxRate, taxIncluded)}</span>
+                <span className='font-semibold text-gray-900'>{taxIncluded ? '' : '+'}₹{tax}</span>
               </div>
             )}
             {shippingEnabled && (

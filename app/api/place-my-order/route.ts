@@ -1,14 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
+import { sendOrderEmails } from "@/lib/orderEmails";
+import { getAuthenticatedUser } from "@/lib/authHelper";
+import { addressBelongsToUser, parseQuantity } from "@/lib/orderGuards";
 import { triggerCreatorOrderAttribution, resolveActiveCreatorAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
         const { orderdata, recaptchaToken } = await req.json();
+
+        // The order always belongs to the logged-in customer, never to an ID sent by the browser
+        const { user } = await getAuthenticatedUser(req);
+        if (!user) {
+            return NextResponse.json({ error: "Please log in again to place your order." }, { status: 401 });
+        }
 
         // 1. Verify reCAPTCHA
         const recaptchaSecret = process.env.RECAPTCHA_SECRET_KEY;
@@ -50,12 +59,12 @@ export async function POST(req: NextRequest) {
         const orderMode = isCash ? "CASH" : "ONLINE";
         const paymentMethod = isCash ? "COD" : "Razorpay";
 
-        if (orderdata.order_header && Array.isArray(orderdata.order_items)) {
+        if (orderdata?.order_header && Array.isArray(orderdata.order_items)) {
             // New explicit schema structure
             orderHeader = {
-                user_id: orderdata.order_header.user_id,
+                user_id: user.id,
                 address_id: orderdata.order_header.address_id,
-                payment_status: orderdata.order_header.payment_status || 'PENDING',
+                payment_status: 'PENDING', // only confirmPaidOrder() may set PAID
                 payment_method: paymentMethod,
                 order_mode: orderMode,
                 subtotal: orderdata.order_header.subtotal || 0,
@@ -69,10 +78,10 @@ export async function POST(req: NextRequest) {
                 customer_note: orderdata.order_header.customer_note || null,
             };
             itemsToInsert = orderdata.order_items;
-        } else {
+        } else if (orderdata) {
             // Flattened / Single product payload (Legacy adapter)
             orderHeader = {
-                user_id: orderdata.user_id,
+                user_id: user.id,
                 address_id: orderdata.address_id,
                 payment_status: 'PENDING',
                 payment_method: paymentMethod,
@@ -90,7 +99,7 @@ export async function POST(req: NextRequest) {
             itemsToInsert = [{
                 product_id: orderdata.product_key || orderdata.product_id,
                 variant_id: orderdata.variant_id || null,
-                quantity: orderdata.quantity || 1,
+                quantity: orderdata.quantity,
                 unit_price: Number(orderdata.unit_price || orderdata.final_price || 0),
                 discount_amount: Number(orderdata.discount_amount || 0),
                 final_price: Number(orderdata.final_price || 0),
@@ -98,6 +107,16 @@ export async function POST(req: NextRequest) {
                 size: typeof orderdata.size === 'object' ? JSON.stringify(orderdata.size) : orderdata.size,
                 discount_id: orderdata.discount_id || null,
             }];
+        }
+
+        if (itemsToInsert.length === 0) {
+            return NextResponse.json({ error: "No products in checkout payload" }, { status: 400 });
+        }
+        if (itemsToInsert.some((item: any) => parseQuantity(item?.quantity) === null)) {
+            return NextResponse.json({ error: "Quantity must be a whole number of 1 or more." }, { status: 400 });
+        }
+        if (!(await addressBelongsToUser(orderHeader.address_id, user.id))) {
+            return NextResponse.json({ error: "Please select one of your saved delivery addresses." }, { status: 400 });
         }
 
         // 3. Server-side Recalculation & Verification
@@ -124,7 +143,7 @@ export async function POST(req: NextRequest) {
             }
 
             const priceDetails = calculateVariantPrice(dbVariant, dbVariant.discounts);
-            const qty = Number(item.quantity || 1);
+            const qty = parseQuantity(item.quantity)!; // checked above
 
             serverSubtotal += priceDetails.finalPrice * qty;
             serverDiscountAmount += priceDetails.promoDiscount * qty;
@@ -201,7 +220,7 @@ export async function POST(req: NextRequest) {
             shipping: serverShippingCharge,
             tax: serverTaxAmount,
             grandTotal: serverGrandTotal,
-        } = calculateShippingAndTax(netAfterDiscounts, storeConfig);
+        } = calculateShippingAndTax(netAfterDiscounts, storeConfig, netAfterCoupon);
 
         orderHeader.subtotal = serverSubtotal;
         orderHeader.discount_amount = serverDiscountAmount + couponDiscount + onlinePaymentDiscount;
@@ -249,6 +268,7 @@ export async function POST(req: NextRequest) {
         if (orderHeader.order_mode === "CASH") {
             await deductOrderStock(createdOrder.id);
             await triggerCreatorOrderAttribution(createdOrder.id);
+            after(() => sendOrderEmails(String(createdOrder.id), user.email));
         }
 
         const fullOrder = {

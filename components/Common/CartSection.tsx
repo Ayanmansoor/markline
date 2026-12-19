@@ -13,7 +13,7 @@ import { useConfiguration } from '@/Contexts/Configuration.context'
 import Checkout from './Checkout'
 import { mysupabase } from '@/Supabase/SupabaseConfig'
 import axios from 'axios'
-import { calculateOrderTotals, getBestOnlinePaymentDiscount, computeCouponDiscount } from '@/lib/pricing'
+import { calculateOrderTotals, computeCouponDiscount, isTaxIncluded } from '@/lib/pricing'
 
 const formatPrice = (price: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -33,10 +33,9 @@ const calculateDiscountedPrice = (price: number, discountPercent: number) => {
 };
 
 function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) {
-    const { cart, clearCart } = useCartContext()
+    const { cart, clearCart, isReady } = useCartContext()
     const { user: currentUser } = useAuth()
     const { configuration, discounts, creatorOffer } = useConfiguration()
-    const [loading, setLoading] = useState(true)
     const [couponCode, setCouponCode] = useState<string>('')
     const [appliedCoupon, setAppliedCoupon] = useState<{
         code: string;
@@ -54,6 +53,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
         shippingCharge,
         taxAmount,
         grandTotal,
+        onlineGrandTotal,
         onlinePaymentDiscount,
         onlinePaymentDiscountPercent,
         creatorDiscount,
@@ -71,9 +71,8 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                 : null);
 
         const totals = calculateOrderTotals(cart, activeCouponForTotals, configuration);
-        const netAfterCoupon = Math.max(0, totals.subtotal - totals.couponDiscount);
-        const totalQty = cart.reduce((acc, item) => acc + Number(item.quantity || 1), 0);
-        const onlineOffer = getBestOnlinePaymentDiscount(discounts, netAfterCoupon, 'ONLINE', totalQty);
+        // Same calculation as checkout, so the price here is the price charged
+        const onlineTotals = calculateOrderTotals(cart, activeCouponForTotals, configuration, 'ONLINE', discounts);
 
         return {
             totalOriginalPrice: Math.round(totals.totalMrp),
@@ -82,8 +81,9 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
             shippingCharge: Math.round(totals.shipping),
             taxAmount: Math.round(totals.tax),
             grandTotal: Math.round(totals.grandTotal),
-            onlinePaymentDiscount: onlineOffer.amount,
-            onlinePaymentDiscountPercent: onlineOffer.percent,
+            onlineGrandTotal: Math.round(onlineTotals.grandTotal),
+            onlinePaymentDiscount: onlineTotals.onlinePaymentDiscount,
+            onlinePaymentDiscountPercent: onlineTotals.onlinePaymentDiscountPercent,
             creatorDiscount: creatorAmt,
         };
     }, [cart, appliedCoupon, configuration, discounts, creatorOffer]);
@@ -154,13 +154,6 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
         }
     }, [finalCartTotal, currentUser?.id]);
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setLoading(false)
-        }, 1200) // simulate loading
-        return () => clearTimeout(timer)
-    }, [])
-
     function clearCard() {
         clearCart()
         toast.success("Bag cleared successfully")
@@ -202,7 +195,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                 {/* Cart Items Column */}
                 <div className='lg:col-span-8 flex flex-col gap-6'>
                     <div className='flex flex-col gap-4 min-h-[400px]'>
-                        {loading ? (
+                        {!isReady ? (
                             Array.from({ length: 3 }).map((_, index) => (
                                 <CartSkeleton key={index} />
                             ))
@@ -294,6 +287,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                             totalMrp={totalOriginalPrice}
                             totaldiscount={totalDiscountAmount}
                             totalPrice={grandTotal}
+                            onlineTotalPrice={onlineGrandTotal}
                             coupondiscount={creatorDiscount > 0 ? 0 : (appliedCoupon ? appliedCoupon.discountAmount : 0)}
                             creatorOffer={creatorOffer}
                             creatorDiscount={creatorDiscount}
@@ -302,6 +296,7 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                             shipping={shippingCharge}
                             tax={taxAmount}
                             taxEnabled={configuration.tax_enabled}
+                            taxIncluded={isTaxIncluded(configuration)}
                             taxRate={Number(configuration.tax_rate || 0)}
                             shippingEnabled={configuration.shipping_enabled}
                             freeDeliveryEnabled={configuration.free_delivery_enabled}

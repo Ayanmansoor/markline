@@ -1,14 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isPromoActive } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
+import { sendOrderEmails } from "@/lib/orderEmails";
+import { getAuthenticatedUser } from "@/lib/authHelper";
+import { addressBelongsToUser, parseQuantity } from "@/lib/orderGuards";
 import { triggerCreatorOrderAttribution, resolveActiveCreatorAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     try {
         const { products, order_header, recaptchaToken } = await req.json();
+
+        // The order always belongs to the logged-in customer, never to an ID sent by the browser
+        const { user } = await getAuthenticatedUser(req);
+        if (!user) {
+            return NextResponse.json({ error: "Please log in again to place your order." }, { status: 401 });
+        }
 
         // 1. Verify reCAPTCHA
         const recaptchaSecret = process.env.RECAPTCHA_SECRET_KEY;
@@ -40,7 +49,14 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "No products in checkout payload" }, { status: 400 });
         }
 
-        const firstItem = itemsList[0];
+        if (itemsList.some((item: any) => parseQuantity(item?.quantity) === null)) {
+            return NextResponse.json({ error: "Quantity must be a whole number of 1 or more." }, { status: 400 });
+        }
+
+        const addressId = order_header?.address_id || itemsList[0]?.address_id;
+        if (!(await addressBelongsToUser(addressId, user.id))) {
+            return NextResponse.json({ error: "Please select one of your saved delivery addresses." }, { status: 400 });
+        }
 
         // 2. Server-side Recalculation & Verification
         const variantIds = itemsList.map(item => item.variant_id || item.variant?.id).filter(Boolean);
@@ -67,7 +83,7 @@ export async function POST(req: NextRequest) {
             }
 
             const priceDetails = calculateVariantPrice(dbVariant, dbVariant.discounts);
-            const qty = Number(item.quantity || 1);
+            const qty = parseQuantity(item.quantity)!; // checked above
 
             serverSubtotal += priceDetails.finalPrice * qty;
             serverDiscountAmount += priceDetails.promoDiscount * qty;
@@ -87,9 +103,8 @@ export async function POST(req: NextRequest) {
             };
         });
 
-        const orderUserId = order_header?.user_id || firstItem.user_id || null;
         const visitorToken = req.cookies.get("mkl_ref_visitor")?.value;
-        const creatorAttribution = await resolveActiveCreatorAttribution(visitorToken, orderUserId);
+        const creatorAttribution = await resolveActiveCreatorAttribution(visitorToken, user.id);
 
         let appliedCouponCode: string | null = null;
         let couponDiscount = 0;
@@ -170,11 +185,11 @@ export async function POST(req: NextRequest) {
             shipping: serverShippingCharge,
             tax: serverTaxAmount,
             grandTotal: serverGrandTotal,
-        } = calculateShippingAndTax(netAfterDiscounts, storeConfig);
+        } = calculateShippingAndTax(netAfterDiscounts, storeConfig, netAfterCoupon);
 
         const headerPayload = {
-            user_id: order_header?.user_id || firstItem.user_id,
-            address_id: order_header?.address_id || firstItem.address_id,
+            user_id: user.id,
+            address_id: addressId,
             payment_status: 'PENDING',
             payment_method: paymentMethod,
             order_mode: orderMode,
@@ -226,6 +241,7 @@ export async function POST(req: NextRequest) {
         if (orderMode === "CASH") {
             await deductOrderStock(createdOrder.id);
             await triggerCreatorOrderAttribution(createdOrder.id);
+            after(() => sendOrderEmails(String(createdOrder.id), user.email));
         }
 
         const fullOrder = {

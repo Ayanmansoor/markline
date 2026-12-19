@@ -29,6 +29,7 @@ export interface SendConfirmationEmailsParams {
   state?: string;
   pin?: string;
   createdDate?: string;
+  isCod?: boolean;
 }
 
 export function createSmtpTransporter() {
@@ -128,6 +129,10 @@ export async function sendCancellationEmails({
   }
 }
 
+// Names and addresses are typed by customers, so they must not be treated as HTML
+const escapeHtml = (value: unknown) =>
+  String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export async function sendOrderConfirmationEmails({
   orderId,
   userEmail,
@@ -141,28 +146,31 @@ export async function sendOrderConfirmationEmails({
   state = "",
   pin = "",
   createdDate,
+  isCod = false,
 }: SendConfirmationEmailsParams) {
   try {
     const transporter = createSmtpTransporter();
     const fromAddress = process.env.ADMIN_EMAIL || "no-reply@shopmarkline.in";
     const adminEmail = process.env.ADMIN_EMAIL;
 
+    const details = {
+      orderId,
+      userName: escapeHtml(userName),
+      productNames: productNames.map(escapeHtml),
+      quantity,
+      grandTotal,
+      address: escapeHtml(address),
+      city: escapeHtml(city),
+      state: escapeHtml(state),
+      pin: escapeHtml(pin),
+      isCod,
+    };
+
     const emailTasks: Promise<any>[] = [];
 
     // 1. Send Email to Customer
     if (userEmail && userEmail.trim()) {
-      const userTemplate = getUserConfirmationEmailTemplate({
-        orderId,
-        userName,
-        productNames,
-        quantity,
-        grandTotal,
-        address,
-        city,
-        state,
-        pin,
-        createdDate,
-      });
+      const userTemplate = getUserConfirmationEmailTemplate({ ...details, createdDate });
 
       emailTasks.push(
         transporter.sendMail({
@@ -181,17 +189,9 @@ export async function sendOrderConfirmationEmails({
     // 2. Send Email to Admin
     if (adminEmail && adminEmail.trim()) {
       const adminTemplate = getAdminConfirmationEmailTemplate({
-        orderId,
-        userName,
-        userEmail,
-        userPhone,
-        productNames,
-        quantity,
-        grandTotal,
-        address,
-        city,
-        state,
-        pin,
+        ...details,
+        userEmail: escapeHtml(userEmail || "N/A"),
+        userPhone: escapeHtml(userPhone),
       });
 
       emailTasks.push(

@@ -14,6 +14,8 @@ import CategoriesSection from "@/components/Common/CategoriesSection"
 import ProductCard from "@/components/Common/ProductCard"
 import { MapPin, CreditCard, Calendar, Hash, Tag, FileText, ArrowLeft, ShieldCheck, Phone, PackageCheck, Truck, XCircle } from "lucide-react"
 import Link from "next/link"
+import { getOrderBreakdown } from "@/lib/pricing"
+import { getOrderTracking, statusLabel } from "@/lib/orderTracking"
 
 function formatDate(isoString: string) {
     if (!isoString) return ""
@@ -142,36 +144,24 @@ export default function OrderPage() {
     const shortId = orderid ? (orderid.length > 8 ? orderid.slice(0, 8).toUpperCase() : orderid.toUpperCase()) : '';
 
     // Calculate financial figures
-    const subtotal = orderRecord.subtotal
-        ? Number(orderRecord.subtotal)
-        : itemsList.reduce((acc: number, item: any) => acc + (Number(item.unit_price || item.final_price || 0) * (item.quantity || 1)), 0);
+    const {
+        subtotal,
+        discount: discountAmount,
+        shipping: shippingCharge,
+        tax: taxAmount,
+        taxIncluded,
+        grandTotal,
+    } = getOrderBreakdown({ ...orderRecord, order_items: itemsList });
 
-    const discountAmount = Number(orderRecord.discount_amount || 0);
-    const shippingCharge = Number(orderRecord.shipping_charge || 0);
-    const taxAmount = Number(orderRecord.tax_amount || 0);
-    const grandTotal = orderRecord.grand_total
-        ? Number(orderRecord.grand_total)
-        : (subtotal - discountAmount + shippingCharge + taxAmount);
-
-    const paymentStatus = (orderRecord.payment_status || 'PAID').toString();
-    const fulfillmentStatus = (orderRecord.fulfillment_status || orderRecord.isDelivered || 'Pending').toString();
+    const paymentStatus = (orderRecord.payment_status || 'PENDING').toString();
     const paymentMethod = orderRecord.payment_method || 'Online Payment';
 
-    const shipmentStatus = (orderRecord.shipments?.[0]?.shipment_status || fulfillmentStatus).toString();
-    const isPickedUpOrLater = [
-        'picked up',
-        'in transit',
-        'reached destination hub',
-        'out for delivery',
-        'delivered',
-        'returned to warehouse',
-        'rto',
-        'cancelled',
-        'lost',
-        'damaged'
-    ].includes(shipmentStatus.toLowerCase());
-
-    const isCancelled = fulfillmentStatus.toUpperCase() === 'CANCELLED' || shipmentStatus.toLowerCase() === 'cancelled';
+    // Status shown to the customer: the order status or the latest active forward shipment,
+    // whichever is further along. A cancelled order always shows as cancelled.
+    const tracking = getOrderTracking(orderRecord);
+    const displayStatus = tracking.isCancelled ? 'Cancelled' : tracking.status;
+    const isPickedUpOrLater = tracking.pickedUpOrLater;
+    const isCancelled = tracking.isCancelled;
     const canCancel = !isPickedUpOrLater && !isCancelled;
 
     const trendingList = Array.isArray(trending) ? trending : []
@@ -196,12 +186,12 @@ export default function OrderPage() {
                             <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
                                 Order Details
                             </h1>
-                            <span className={`text-xs font-bold px-3 py-1 rounded-full border ${fulfillmentStatus.toUpperCase() === 'DELIVERED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                fulfillmentStatus.toUpperCase() === 'SHIPPED' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                    fulfillmentStatus.toUpperCase() === 'CANCELLED' ? 'bg-red-50 text-red-700 border-red-200' :
+                            <span data-order-status className={`text-xs font-bold px-3 py-1 rounded-full border ${isCancelled ? 'bg-red-50 text-red-700 border-red-200' :
+                                tracking.step === 3 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                    tracking.step === 2 ? 'bg-blue-50 text-blue-700 border-blue-200' :
                                         'bg-amber-50 text-amber-700 border-amber-200'
                                 }`}>
-                                Status: {fulfillmentStatus}
+                                Status: {statusLabel(displayStatus) || displayStatus}
                             </span>
                         </div>
 
@@ -230,10 +220,7 @@ export default function OrderPage() {
 
                         <OrderDetails order={{
                             ...orderRecord,
-                            order_items: itemsList,
-                            grand_total: grandTotal,
-                            subtotal: subtotal,
-                            discount_amount: discountAmount
+                            order_items: itemsList
                         }} />
                     </div>
                 </div>
@@ -246,13 +233,13 @@ export default function OrderPage() {
                     {/* Left Column: Tracking & Products */}
                     <div className="lg:col-span-8 space-y-8">
                         {/* Live Courier Tracking & AWB Card */}
-                        <ShipmentTrackingCard shipments={orderRecord.shipments} />
+                        <ShipmentTrackingCard shipments={orderRecord.shipments} isOrderCancelled={isCancelled} />
 
                         {/* Order Stepper Progress */}
                         <section className="bg-white border border-gray-200 rounded-2xl p-5 md:p-7 shadow-xs">
                             <OrderStatus
                                 status={orderRecord.isDelivered}
-                                fulfillment_status={orderRecord.shipments?.[0]?.shipment_status || orderRecord.fulfillment_status}
+                                fulfillment_status={displayStatus}
                                 payment_status={orderRecord.payment_status}
                                 return_status={orderRecord.return_status}
                                 cancel_reason={orderRecord.cancel_reason && orderRecord.cancel_reason !== "Customer / Admin Cancelled" ? orderRecord.cancel_reason : (orderRecord.customer_note || orderRecord.cancellation_reason || orderRecord.cancel_reason)}
@@ -378,7 +365,7 @@ export default function OrderPage() {
 
                                 {taxAmount > 0 && (
                                     <div className="flex justify-between items-center text-gray-600">
-                                        <span className="font-medium">Estimated Tax</span>
+                                        <span className="font-medium">{taxIncluded ? 'GST (included in price)' : 'Tax (GST)'}</span>
                                         <span className="font-bold text-gray-900">{formatCurrency(taxAmount)}</span>
                                     </div>
                                 )}

@@ -1,6 +1,7 @@
 'use client'
 import React from 'react'
 import { Check, Package, Cog, Truck, Home, XCircle, RotateCcw, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { displayStep, isCancelledStatus, normalizeStatus, statusLabel } from '@/lib/orderTracking'
 
 interface OrderStatusProps {
     status?: string;
@@ -28,33 +29,20 @@ export function OrderStatus({
     created_at,
     updated_at
 }: OrderStatusProps) {
-    // Determine normalized fulfillment status
-    const rawFulfillment = (fulfillment_status || status || 'PENDING').toString().toUpperCase();
+    // Map the status text to a step with an explicit table (see lib/orderTracking.ts).
+    const rawFulfillment = (fulfillment_status || status || 'Pending').toString();
 
-    const isCancelled = rawFulfillment === 'CANCELLED';
+    const isCancelled = isCancelledStatus(rawFulfillment);
     const isReturned = return_status && return_status.toLowerCase() !== 'none';
 
-    // Map status string to index
-    let currentStepIndex = steps.findIndex(step => step.id === rawFulfillment);
-    if (currentStepIndex === -1) {
-        if (rawFulfillment.includes('DELIVER')) {
-            currentStepIndex = 3;
-        } else if (
-            rawFulfillment.includes('TRANSIT') ||
-            rawFulfillment.includes('DESTINATION') ||
-            rawFulfillment.includes('OUT FOR DELIVERY') ||
-            rawFulfillment.includes('SHIP')
-        ) {
-            currentStepIndex = 2;
-        } else if (
-            rawFulfillment.includes('PICK') ||
-            rawFulfillment.includes('PROCESS')
-        ) {
-            currentStepIndex = 1;
-        } else {
-            currentStepIndex = 0;
-        }
-    }
+    // Unknown values fall back to "Order Placed".
+    const currentStepIndex = displayStep(rawFulfillment);
+
+    // Exact current status (e.g. "Out for delivery") shown under the current step when it adds detail.
+    const statusDetail = statusLabel(rawFulfillment);
+    const showStatusDetail = !!statusDetail
+        && normalizeStatus(statusDetail) !== 'pending'
+        && normalizeStatus(statusDetail) !== normalizeStatus(steps[currentStepIndex].label);
 
     if (isCancelled) {
         return (
@@ -127,7 +115,7 @@ export function OrderStatus({
                         const Icon = step.icon;
 
                         return (
-                            <div key={step.id} className="relative z-10 flex flex-col items-center text-center max-w-[130px] group">
+                            <div key={step.id} data-step={step.label} aria-current={isCurrent ? 'step' : undefined} className="relative z-10 flex flex-col items-center text-center max-w-[130px] group">
                                 <div className={`
                                     w-11 h-11 rounded-full flex items-center justify-center transition-all duration-500 shadow-xs
                                     ${isCompleted
@@ -149,6 +137,11 @@ export function OrderStatus({
                                     <span className="text-[11px] text-gray-500 font-medium leading-tight">
                                         {step.desc}
                                     </span>
+                                    {isCurrent && showStatusDetail && (
+                                        <span data-status-detail className="text-[11px] font-semibold text-gray-900 leading-tight">
+                                            {statusDetail}
+                                        </span>
+                                    )}
                                     {isCurrent && (
                                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mt-1">
                                             Current Step
@@ -168,7 +161,7 @@ export function OrderStatus({
                         const Icon = step.icon;
 
                         return (
-                            <div key={step.id} className="flex items-start gap-3.5 relative">
+                            <div key={step.id} data-step={step.label} aria-current={isCurrent ? 'step' : undefined} className="flex items-start gap-3.5 relative">
                                 {index < steps.length - 1 && (
                                     <div className={`
                                         absolute left-4 top-10 w-[2px] h-9 transition-all duration-500
@@ -202,6 +195,11 @@ export function OrderStatus({
                                     <span className="text-[11px] text-gray-500 font-medium mt-0.5">
                                         {step.desc}
                                     </span>
+                                    {isCurrent && showStatusDetail && (
+                                        <span data-status-detail className="text-[11px] font-semibold text-gray-900 mt-0.5">
+                                            {statusDetail}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         )

@@ -1,5 +1,5 @@
 "use client"
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import Image from 'next/image';
 import { Swiper, SwiperClass, SwiperSlide } from 'swiper/react';
 // Import Swiper styles
@@ -32,12 +32,12 @@ function ProductMain({ variant }: ProductMainProps) {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    const [Images, setImage] = useState<Images[]>([])
+    // Derived during render (not in an effect) so images are part of the server HTML
+    const Images = useMemo<Images[]>(
+        () => variant?.image_url?.map((image: any) => safeJsonParse(image)).filter(Boolean) || [],
+        [variant]
+    );
 
-    useEffect(() => {
-        const productImage = variant?.image_url?.map((image: any) => safeJsonParse(image)).filter(Boolean);
-        setImage(productImage || [])
-    }, [variant])
     useEffect(() => {
         NativeFancybox.bind('[data-fancybox="gallery"]', {});
 
@@ -114,7 +114,7 @@ function ProductMain({ variant }: ProductMainProps) {
             <section className='w-full relative h-auto hidden md:grid grid-cols-2 gap-3' >
                 {
                     Images.map((item, index) => (
-                        <img src={getCloudflareImageUrl(item?.image_url)} alt={`${item.name || "Product desktop image"}`} height={600} width={600} className='w-full max-h-[600px] object-cover cursor-pointer border hover:scale-[1.01] transition-all duration-100 ' key={index} data-fancybox="gallery" data-caption={`${item.name}`} />
+                        <img src={getCloudflareImageUrl(item?.image_url)} alt={`${item.name || "Product desktop image"}`} height={600} width={600} className='w-full max-h-[600px] object-cover cursor-pointer border hover:scale-[1.01] transition-all duration-100 ' key={index} loading={index === 0 ? "eager" : "lazy"} data-fancybox="gallery" data-caption={`${item.name}`} />
                     ))
                 }
             </section>

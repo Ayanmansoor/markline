@@ -241,6 +241,8 @@ export default function ProductQuickViewDialog({
         id: activeVariant.id,
         sku: activeVariant.sku || "",
         price: activeVariant.price || 0,
+        mrp: activeVariant.mrp,
+        retail_price: activeVariant.retail_price,
         stock: activeVariant.stock || 0,
         image_url: parsedImages,
         is_active: activeVariant.is_active ?? true,

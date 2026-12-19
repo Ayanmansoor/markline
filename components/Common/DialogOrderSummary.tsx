@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { getTaxLabel } from "@/lib/pricing";
 
 interface DialogOrderSummaryProps {
   subtotal: number;
@@ -10,6 +11,7 @@ interface DialogOrderSummaryProps {
   taxEnabled?: boolean;
   taxRate?: number;
   taxAmount?: number;
+  taxIncluded?: boolean;
   shippingEnabled?: boolean;
   shippingCharge?: number;
   totalPayable: number;
@@ -25,6 +27,7 @@ export function DialogOrderSummary({
   taxEnabled = false,
   taxRate = 0,
   taxAmount = 0,
+  taxIncluded = false,
   shippingEnabled = true,
   shippingCharge = 0,
   totalPayable,
@@ -52,8 +55,8 @@ export function DialogOrderSummary({
 
       {taxEnabled && taxAmount > 0 && (
         <div className="flex justify-between items-center text-gray-600">
-          <span>Tax ({taxRate}% GST)</span>
-          <span className="font-semibold text-gray-900">+{fmt(taxAmount)}</span>
+          <span>{getTaxLabel(taxRate, taxIncluded)}</span>
+          <span className="font-semibold text-gray-900">{taxIncluded ? "" : "+"}{fmt(taxAmount)}</span>
         </div>
       )}
 

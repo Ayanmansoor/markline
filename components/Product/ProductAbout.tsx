@@ -29,7 +29,7 @@ import WhatsAppButton from '../Common/WhatsAppButton';
 import ProductReviews from './ProductReviews';
 
 import { usePathname } from 'next/navigation';
-import { calculateVariantPrice, calculateShippingAndTax, getProductCardOnlineDiscount, getBestOnlinePaymentDiscount } from '@/lib/pricing';
+import { calculateVariantPrice, calculateShippingAndTax, getProductCardOnlineDiscount, getBestOnlinePaymentDiscount, getTaxLabel } from '@/lib/pricing';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
 interface productsCart {
     colors: {
@@ -54,6 +54,16 @@ const allSizes = [
     { size: "41", unit: "EU" },
 
 ];
+const parseVariantSizes = (variant?: ProductVariant | null): Sizes[] =>
+    Array.isArray(variant?.sizes)
+        ? variant.sizes.map((s: any) => (typeof s === 'string' ? safeJsonParse(s) : s)).filter(Boolean)
+        : [];
+
+const getFirstVariantColor = (variant?: ProductVariant | null): Colors | null => {
+    const first: any = Array.isArray(variant?.colors) ? variant.colors[0] : null;
+    return (typeof first === 'string' ? safeJsonParse(first) : first) ?? null;
+};
+
 function ProductAbout({ product, variant, onVariantChange, initialReviews }: ProductMainAboutProps & { initialReviews?: any[] }) {
     const { addToCart, isInCart, updateQuantity, getCartProduct } = useCartContext();
     const { isProductInWishlist } = useWishlists();
@@ -64,10 +74,15 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
     const [priceInfoOpen, setPriceInfoOpen] = useState(false);
     const [confettiTrigger, setConfettiTrigger] = useState(0);
     const prevFreeDeliveryRef = useRef<boolean | null>(null);
-    const [parsedImages, setParsedImages] = useState<Images[]>([]);
-    const [parsedSizes, setParsedSizes] = useState<Sizes[]>([]);
-    const [selectedColor, setSelectedColor] = useState<Colors | null>(null);
-    const [selectedSize, setSelectedSize] = useState<Sizes | null>(null);
+    const parsedImages = useMemo<Images[]>(
+        () => Array.isArray(variant?.image_url)
+            ? variant.image_url.map((i: any) => (typeof i === 'string' ? safeJsonParse(i) : i)).filter(Boolean)
+            : [],
+        [variant]
+    );
+    const parsedSizes = useMemo<Sizes[]>(() => parseVariantSizes(variant), [variant]);
+    const [selectedColor, setSelectedColor] = useState<Colors | null>(() => getFirstVariantColor(variant));
+    const [selectedSize, setSelectedSize] = useState<Sizes | null>(() => parseVariantSizes(variant)[0] ?? null);
     const [qty, setQty] = useState(1);
 
     /* ---------- Pincode Servicability state ---------- */
@@ -167,6 +182,7 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
         tax: taxAmount,
         grandTotal: payableTotal,
         taxEnabled,
+        taxIncluded,
         taxRate,
         shippingEnabled,
         freeDeliveryEnabled,
@@ -266,26 +282,8 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
 
     /* ---------- whenever current variant changes --------- */
     useEffect(() => {
-        /** parse images / sizes for current variant **/
-        const imgs: Images[] = Array.isArray(variant?.image_url)
-            ? variant.image_url.map((i: any) => (typeof i === 'string' ? safeJsonParse(i) : i)).filter(Boolean)
-            : [];
-        const sizes: Sizes[] = Array.isArray(variant?.sizes)
-            ? variant.sizes.map((s: any) => (typeof s === 'string' ? safeJsonParse(s) : s)).filter(Boolean)
-            : [];
-
-        /* set state */
-        setParsedImages(imgs);
-        setParsedSizes(sizes);
-        console.log(sizes, "tisljsdlkj")
-        setSelectedColor(() => {
-            // take the first colour attached to this variant for initial display
-            if (Array.isArray(variant?.colors) && variant?.colors.length) {
-                return typeof variant.colors[0] === 'string' ? safeJsonParse(variant.colors[0]) : variant.colors[0];
-            }
-            return null;
-        });
-        setSelectedSize(sizes[0] ?? null);
+        setSelectedColor(getFirstVariantColor(variant));
+        setSelectedSize(parsedSizes[0] ?? null);
     }, [variant]);
 
     /* ---------- colour click handler ---------- */
@@ -528,8 +526,8 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                                     </div>
                                     {taxEnabled && taxAmount > 0 && (
                                         <div className='flex justify-between text-gray-600'>
-                                            <span>Tax ({taxRate}% GST)</span>
-                                            <span className='font-semibold text-gray-900'>+₹{taxAmount.toLocaleString('en-IN')}</span>
+                                            <span>{getTaxLabel(taxRate, taxIncluded)}</span>
+                                            <span className='font-semibold text-gray-900'>{taxIncluded ? '' : '+'}₹{taxAmount.toLocaleString('en-IN')}</span>
                                         </div>
                                     )}
                                     {shippingEnabled && (
@@ -551,7 +549,7 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                                             <div className='flex justify-between text-xs font-semibold text-[#006663] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2'>
                                                 <span>Pay Online (Extra ₹{onlineDiscountPreview.amount} off)</span>
                                                 <span>
-                                                    ₹{calculateShippingAndTax(Math.max(0, itemSubtotal - onlineDiscountPreview.amount), configuration).grandTotal.toLocaleString('en-IN')}
+                                                    ₹{calculateShippingAndTax(Math.max(0, itemSubtotal - onlineDiscountPreview.amount), configuration, itemSubtotal).grandTotal.toLocaleString('en-IN')}
                                                 </span>
                                             </div>
                                             {itemSubtotal < 2000 && (

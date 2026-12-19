@@ -48,7 +48,6 @@ export function CancelOrderModal({
             return;
         }
 
-        console.log(`[CancelOrderModal] Starting cancellation for orderId: ${orderId}`);
         setIsSubmitting(true);
 
         try {
@@ -87,8 +86,6 @@ export function CancelOrderModal({
                 }
             }
 
-            console.log("[CancelOrderModal] Token status:", token ? "Token present" : "No token", "Email:", userSessionEmail, "Name:", userSessionName);
-
             const headers: Record<string, string> = {
                 "Content-Type": "application/json"
             };
@@ -110,49 +107,12 @@ export function CancelOrderModal({
                 userName: userSessionName,
             };
 
-            let responseData: any = null;
-
-            // 1. Call Next.js proxy route first
-            try {
-                console.log(`[CancelOrderModal] Calling /api/user/order/cancel with reason: "${finalReason}"`);
-                const res = await axios.post(
-                    "/api/user/order/cancel",
-                    payload,
-                    { headers, timeout: 8000 }
-                );
-                responseData = res.data;
-                console.log("[CancelOrderModal] Proxy route response:", responseData);
-            } catch (proxyErr: any) {
-                console.warn("[CancelOrderModal] Proxy route error:", proxyErr?.response?.data || proxyErr?.message);
-
-                // 2. Direct call to CMS API as fallback
-                const cmsBaseUrl = process.env.NEXT_PUBLIC_CMS_API_BASE_URL || 'http://192.168.0.107:3000';
-                const cmsUrl = `${cmsBaseUrl}/api/orders/${orderId}/cancel`;
-                console.log(`[CancelOrderModal] Fallback direct call to: ${cmsUrl}`);
-
-                try {
-                    const directRes = await axios.post(
-                        cmsUrl,
-                        payload,
-                        { headers, timeout: 8000 }
-                    );
-                    responseData = directRes.data;
-                    console.log("[CancelOrderModal] Direct POST response:", responseData);
-                } catch (directPostErr: any) {
-                    if (directPostErr?.response?.status === 405) {
-                        console.log("[CancelOrderModal] POST 405, retrying with PUT...");
-                        const directPutRes = await axios.put(
-                            cmsUrl,
-                            payload,
-                            { headers, timeout: 8000 }
-                        );
-                        responseData = directPutRes.data;
-                        console.log("[CancelOrderModal] Direct PUT response:", responseData);
-                    } else {
-                        throw directPostErr;
-                    }
-                }
-            }
+            const res = await axios.post(
+                "/api/user/order/cancel",
+                payload,
+                { headers, timeout: 20000 }
+            );
+            const responseData = res.data;
 
             if (responseData && (responseData.success !== false && (responseData.success || responseData.status === "success" || responseData.message || responseData.msg))) {
                 toast.success(responseData.message || responseData.msg || "Order cancelled successfully");
@@ -166,7 +126,6 @@ export function CancelOrderModal({
             const errMsg = error?.response?.data?.error || error?.response?.data?.message || error?.response?.data?.msg || error?.message || "Order cancellation failed. Please try again.";
             toast.error(errMsg);
         } finally {
-            console.log("[CancelOrderModal] Resetting isSubmitting state");
             setIsSubmitting(false);
         }
     };

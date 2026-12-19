@@ -1,6 +1,19 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { safeJsonParse } from "./utils";
+import { getOrderBreakdown } from "./pricing";
+
+/** An invoice exists only for a paid or Cash on Delivery order that was not cancelled. */
+export function canDownloadInvoice(order: any): boolean {
+  const upper = (value: unknown) => String(value ?? "").toUpperCase();
+  return (
+    upper(order?.fulfillment_status) !== "CANCELLED" &&
+    (upper(order?.payment_status) === "PAID" || upper(order?.order_mode) === "CASH")
+  );
+}
+
+const money = (value: number) =>
+  `INR ${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 const parseColor = (raw: any): string => {
   if (!raw) return 'Standard';
@@ -41,7 +54,7 @@ export function GenerateInvoice(order: any) {
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text("ACQUISITION INVOICE", pageWidth / 2, y, { align: "center" });
+  doc.text("INVOICE", pageWidth / 2, y, { align: "center" });
 
   y += 30;
 
@@ -54,7 +67,7 @@ export function GenerateInvoice(order: any) {
   const orderId = order.id ? order.id.toString() : 'N/A';
   const orderDate = order.created_at ? new Date(order.created_at).toDateString() : new Date().toDateString();
   const paymentMethod = order.payment_method || 'Online Payment';
-  const paymentStatus = (order.payment_status || 'Paid').toUpperCase();
+  const paymentStatus = (order.payment_status || 'Pending').toUpperCase();
 
   doc.text(`Order ID: ${orderId}`, 50, y);
   doc.text(`Payment Method: ${paymentMethod}`, pageWidth - 200, y);
@@ -63,6 +76,30 @@ export function GenerateInvoice(order: any) {
   doc.text(`Order Date: ${orderDate}`, 50, y);
   doc.text(`Payment Status: ${paymentStatus}`, pageWidth - 200, y);
   y += 25;
+
+  // -----------------------------------------
+  // CUSTOMER
+  // -----------------------------------------
+  const address = order.address || {};
+  const addressText = [address.full_address, address.landmark, address.city, address.state_name, address.pin_code]
+    .filter(Boolean)
+    .join(", ");
+  const customerLines = [
+    address.recipientName,
+    ...(addressText ? doc.splitTextToSize(addressText, pageWidth - 100) : []),
+    address.recipientPhone ? `Phone: ${address.recipientPhone}` : null,
+  ].filter(Boolean);
+
+  if (customerLines.length > 0) {
+    doc.setFont("helvetica", "bold");
+    doc.text("Billed and delivered to:", 50, y);
+    doc.setFont("helvetica", "normal");
+    for (const line of customerLines) {
+      y += 14;
+      doc.text(String(line), 50, y);
+    }
+    y += 20;
+  }
 
   // -----------------------------------------
   // AUTOTABLE – MULTI-ITEM PRODUCT TABLE
@@ -84,8 +121,8 @@ export function GenerateInvoice(order: any) {
       colorStr,
       sizeStr,
       qty,
-      `INR ${unitPrice}`,
-      `INR ${finalPrice}`,
+      money(unitPrice),
+      money(finalPrice),
     ];
   });
 
@@ -97,7 +134,7 @@ export function GenerateInvoice(order: any) {
     body: tableBody,
 
     columnStyles: {
-      0: { cellWidth: 180 }, // Product
+      0: { cellWidth: "auto" }, // Product
       1: { cellWidth: 70 },  // Color
       2: { cellWidth: 60 },  // Size
       3: { cellWidth: 40 },  // Qty
@@ -124,14 +161,10 @@ export function GenerateInvoice(order: any) {
   // -----------------------------------------
   // FINANCIAL BREAKDOWN
   // -----------------------------------------
-  const subtotal = order.subtotal 
-    ? Number(order.subtotal) 
-    : itemsList.reduce((acc: number, curr: any) => acc + (Number(curr.final_price || curr.unit_price || 0) * (curr.quantity || 1)), 0);
-
-  const discount = Number(order.discount_amount || 0);
-  const shipping = Number(order.shipping_charge || 0);
-  const tax = Number(order.tax_amount || 0);
-  const grandTotal = order.grand_total ? Number(order.grand_total) : (subtotal - discount + shipping + tax);
+  const { subtotal, discount, shipping, tax, taxIncluded, grandTotal } = getOrderBreakdown({
+    ...order,
+    order_items: itemsList,
+  });
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
@@ -142,29 +175,29 @@ export function GenerateInvoice(order: any) {
   doc.setFontSize(10);
 
   doc.text(`Subtotal:`, 50, y);
-  doc.text(`INR ${subtotal}`, 160, y);
+  doc.text(money(subtotal), 160, y);
   y += 16;
 
   if (discount > 0) {
     doc.text(`Discount ${order.coupon_code ? `(${order.coupon_code})` : ''}:`, 50, y);
-    doc.text(`- INR ${discount}`, 160, y);
+    doc.text(`- ${money(discount)}`, 160, y);
     y += 16;
   }
 
   doc.text(`Shipping Charge:`, 50, y);
-  doc.text(`${shipping > 0 ? `INR ${shipping}` : 'Free Delivery'}`, 160, y);
+  doc.text(shipping > 0 ? money(shipping) : 'Free Delivery', 160, y);
   y += 16;
 
   if (tax > 0) {
-    doc.text(`Tax Amount:`, 50, y);
-    doc.text(`INR ${tax}`, 160, y);
+    doc.text(taxIncluded ? "GST (included):" : "GST:", 50, y);
+    doc.text(money(tax), 160, y);
     y += 16;
   }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.text(`Grand Total:`, 50, y);
-  doc.text(`INR ${grandTotal}`, 160, y);
+  doc.text(money(grandTotal), 160, y);
   y += 35;
 
   // -----------------------------------------
@@ -179,7 +212,7 @@ export function GenerateInvoice(order: any) {
   doc.setFont("helvetica", "italic");
   doc.setFontSize(9);
   doc.text("Thank you for choosing Markline.", 50, footerY + 18);
-  doc.text("www.marklinefashion.in", pageWidth - 140, footerY + 18);
+  doc.text("www.shopmarkline.in", pageWidth - 140, footerY + 18);
 
   // -----------------------------------------
   // SAVE FILE

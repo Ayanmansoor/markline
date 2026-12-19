@@ -116,7 +116,7 @@ function OrderplacedSection({ orders, handleperform }: ordersprops) {
               const itemsList: any[] = order.order_items && order.order_items.length > 0 ? order.order_items : [order];
               const totalItems = itemsList.reduce((acc, curr) => acc + (curr.quantity || 1), 0);
 
-              const rawPayment = (order.payment_status || 'paid').toString();
+              const rawPayment = (order.payment_status || 'pending').toString();
               const paymentStatus = capitalize(rawPayment);
 
               const firstItem = itemsList[0];

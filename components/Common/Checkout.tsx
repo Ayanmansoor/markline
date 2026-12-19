@@ -5,13 +5,14 @@ import CheckOutButton from './CheckoutButton';
 import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles, Gift, AlertCircle } from 'lucide-react';
 import type { ActiveCreatorOffer } from '@/lib/referrals';
 import { useCartContext, newCartItem } from '@/Contexts/Cart.context';
-import { calculateVariantPrice } from '@/lib/pricing';
+import { calculateVariantPrice, getTaxLabel } from '@/lib/pricing';
 import { getCloudflareImageUrl, safeJsonParse } from '@/lib/utils';
 import { ConfettiBurst } from './ConfettiBurst';
 import { toast } from 'sonner';
 
 interface CheckoutProps {
     totalPrice: number;
+    onlineTotalPrice?: number;
     totalMrp: number;
     totaldiscount: number;
     coupondiscount: number;
@@ -22,6 +23,7 @@ interface CheckoutProps {
     shipping?: number;
     tax?: number;
     taxEnabled?: boolean;
+    taxIncluded?: boolean;
     taxRate?: number;
     shippingEnabled?: boolean;
     freeDeliveryEnabled?: boolean;
@@ -54,6 +56,7 @@ const formatPrice = (price: number) => {
 
 function Checkout({
     totalPrice,
+    onlineTotalPrice = totalPrice,
     totalMrp,
     totaldiscount,
     coupondiscount,
@@ -64,6 +67,7 @@ function Checkout({
     shipping = 0,
     tax = 0,
     taxEnabled = false,
+    taxIncluded = false,
     taxRate = 0,
     shippingEnabled = true,
     freeDeliveryEnabled = true,
@@ -145,8 +149,6 @@ function Checkout({
         const firstColor = typeof rawColors[0] === 'string' ? safeJsonParse(rawColors[0]) : rawColors[0];
         const rawSizes = Array.isArray(variant.sizes) ? variant.sizes : [];
         const firstSize = typeof rawSizes[0] === 'string' ? safeJsonParse(rawSizes[0]) : rawSizes[0];
-        const priceDetails = calculateVariantPrice(variant, variant.discounts);
-
         const item: newCartItem = {
             productId: prod.id,
             productName: prod.name,
@@ -157,7 +159,10 @@ function Checkout({
             variant: {
                 id: variant.id,
                 sku: variant.sku || '',
-                price: priceDetails.finalPrice,
+                // Base prices only: the discount below is applied by calculateVariantPrice
+                price: variant.price || 0,
+                mrp: variant.mrp,
+                retail_price: variant.retail_price,
                 stock: variant.stock || 1,
                 is_active: true,
                 products_id: prod.id,
@@ -316,66 +321,12 @@ function Checkout({
                                 </div>
                             )}
 
-                            {onlinePaymentDiscount > 0 && (
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center group">
-                                        <span className="text-sm font-medium text-[#006663] inline-flex items-center gap-1.5">
-                                            <span>Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowOnlineTierTable((prev) => !prev)}
-                                                aria-label="View online payment flat discount tiers"
-                                                aria-expanded={showOnlineTierTable}
-                                                className="inline-flex items-center justify-center text-[#006663]/80 hover:text-[#004d4a] transition-colors cursor-pointer"
-                                            >
-                                                <AlertCircle className="w-3.5 h-3.5" />
-                                            </button>
-                                        </span>
-                                        <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)} on Pay Online</span>
-                                    </div>
-                                    {showOnlineTierTable && (
-                                        <div className="rounded-xl border border-teal-200 bg-white overflow-hidden text-xs">
-                                            <table className="w-full text-left border-collapse">
-                                                <thead>
-                                                    <tr className="bg-teal-50/80 text-[#004d4a] border-b border-teal-200/80">
-                                                        <th className="py-1.5 px-3 font-semibold">Order Value</th>
-                                                        <th className="py-1.5 px-3 font-semibold text-right">Pay Online Off</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-gray-100">
-                                                    {[
-                                                        { label: 'Below ₹800', off: '₹20 flat off', active: netSubtotal < 800 },
-                                                        { label: '₹800 – ₹1,999', off: '₹30 flat off', active: netSubtotal >= 800 && netSubtotal < 2000 },
-                                                        { label: '₹2,000 & above', off: '₹100 flat off', active: netSubtotal >= 2000 },
-                                                    ].map((row) => (
-                                                        <tr
-                                                            key={row.label}
-                                                            className={row.active ? 'bg-teal-50/70 text-[#006663] font-semibold' : 'text-gray-600'}
-                                                        >
-                                                            <td className="py-1.5 px-3">
-                                                                {row.label}
-                                                                {row.active && (
-                                                                    <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#006663]">
-                                                                        (Current)
-                                                                    </span>
-                                                                )}
-                                                            </td>
-                                                            <td className="py-1.5 px-3 text-right">{row.off}</td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
                             {taxEnabled && tax > 0 && (
                                 <div className="flex justify-between items-center group">
                                     <span className="text-sm font-medium text-gray-500 group-hover:text-primary transition-colors">
-                                        Tax ({taxRate}% GST)
+                                        {getTaxLabel(taxRate, taxIncluded)}
                                     </span>
-                                    <span className="text-sm font-bold text-primary">+{formatPrice(tax)}</span>
+                                    <span className="text-sm font-bold text-primary">{taxIncluded ? '' : '+'}{formatPrice(tax)}</span>
                                 </div>
                             )}
 
@@ -522,12 +473,71 @@ function Checkout({
 
 
 
-                        {/* Total */}
-                        <div className="flex justify-between items-center pt-2">
-                            <span className="text-lg font-bold text-primary  tracking-tight">Total Payable</span>
-                            <div className='flex flex-col items-end'>
-                                <span className="text-2xl font-black text-primary tracking-tighter">{formatPrice(totalPrice)}</span>
-                                <p className='text-[10px] font-bold text-gray-400  tracking-widest mt-1'>Inclusive of all taxes</p>
+                        {/* Totals: one per payment method, each equal to what checkout charges */}
+                        <div className="flex flex-col gap-3 pt-2">
+                            <div className="flex justify-between items-center">
+                                <span className="text-sm font-bold text-primary">Cash on Delivery Total</span>
+                                <span className="text-lg font-bold text-primary tracking-tight">{formatPrice(totalPrice)}</span>
+                            </div>
+                            {onlinePaymentDiscount > 0 && (
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center group">
+                                        <span className="text-sm font-medium text-[#006663] inline-flex items-center gap-1.5">
+                                            <span>Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowOnlineTierTable((prev) => !prev)}
+                                                aria-label="View online payment flat discount tiers"
+                                                aria-expanded={showOnlineTierTable}
+                                                className="inline-flex items-center justify-center text-[#006663]/80 hover:text-[#004d4a] transition-colors cursor-pointer"
+                                            >
+                                                <AlertCircle className="w-3.5 h-3.5" />
+                                            </button>
+                                        </span>
+                                        <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)}</span>
+                                    </div>
+                                    {showOnlineTierTable && (
+                                        <div className="rounded-xl border border-teal-200 bg-white overflow-hidden text-xs">
+                                            <table className="w-full text-left border-collapse">
+                                                <thead>
+                                                    <tr className="bg-teal-50/80 text-[#004d4a] border-b border-teal-200/80">
+                                                        <th className="py-1.5 px-3 font-semibold">Order Value</th>
+                                                        <th className="py-1.5 px-3 font-semibold text-right">Pay Online Off</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-100">
+                                                    {[
+                                                        { label: 'Below ₹800', off: '₹20 flat off', active: netSubtotal < 800 },
+                                                        { label: '₹800 – ₹1,999', off: '₹30 flat off', active: netSubtotal >= 800 && netSubtotal < 2000 },
+                                                        { label: '₹2,000 & above', off: '₹100 flat off', active: netSubtotal >= 2000 },
+                                                    ].map((row) => (
+                                                        <tr
+                                                            key={row.label}
+                                                            className={row.active ? 'bg-teal-50/70 text-[#006663] font-semibold' : 'text-gray-600'}
+                                                        >
+                                                            <td className="py-1.5 px-3">
+                                                                {row.label}
+                                                                {row.active && (
+                                                                    <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#006663]">
+                                                                        (Current)
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 text-right">{row.off}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            <div className="flex justify-between items-center">
+                                <span className="text-lg font-bold text-primary tracking-tight">Pay Online Total</span>
+                                <div className='flex flex-col items-end'>
+                                    <span className="text-2xl font-black text-primary tracking-tighter">{formatPrice(onlineTotalPrice)}</span>
+                                    <p className='text-[10px] font-bold text-gray-400  tracking-widest mt-1'>Inclusive of all taxes</p>
+                                </div>
                             </div>
                         </div>
 

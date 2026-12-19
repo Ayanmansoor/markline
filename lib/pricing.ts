@@ -125,18 +125,68 @@ export function calculateVariantPrice(variant: any, discount: any): PricingResul
   };
 }
 
+/** True when displayed prices already contain GST (the store default, also used by the CMS). */
+export function isTaxIncluded(config?: PricingConfiguration | null): boolean {
+  return config?.prices_include_tax !== false;
+}
+
+/** Label for a tax row. Included tax must never look like an extra charge. */
+export function getTaxLabel(taxRate: number, taxIncluded: boolean): string {
+  return taxIncluded ? `GST (${taxRate}%), included in price` : `Tax (${taxRate}% GST)`;
+}
+
+/**
+ * Splits a saved order into rows that add up to its grand total.
+ *
+ * In `orders`, subtotal already has product discounts removed while discount_amount contains them
+ * again, so only the rest (coupon + online offer) may be subtracted. Older orders had tax added on
+ * top; which of the two applies is worked out from the saved total.
+ */
+export function getOrderBreakdown(order: any): {
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  taxIncluded: boolean;
+  grandTotal: number;
+} {
+  const items: any[] = Array.isArray(order?.order_items) ? order.order_items : [];
+  const num = (value: unknown) => Number(value) || 0;
+
+  const subtotal =
+    num(order?.subtotal) ||
+    items.reduce((sum, i) => sum + num(i.unit_price || i.final_price) * (num(i.quantity) || 1), 0);
+  const productDiscount = items.reduce((sum, i) => sum + num(i.discount_amount) * (num(i.quantity) || 1), 0);
+  const discount = Math.max(0, num(order?.discount_amount) - productDiscount);
+  const shipping = num(order?.shipping_charge);
+  const tax = num(order?.tax_amount);
+
+  const withoutTax = subtotal - discount + shipping;
+  const grandTotal = num(order?.grand_total) || withoutTax + tax;
+  const taxIncluded = Math.abs(withoutTax - grandTotal) < Math.abs(withoutTax + tax - grandTotal);
+
+  return { subtotal, discount, shipping, tax, taxIncluded, grandTotal };
+}
+
 /**
  * Calculates tax and shipping charges from store configuration.
- * Tax is applied on netSubtotal (after product & coupon discounts), then shipping is added.
+ *
+ * When the store setting `prices_include_tax` is on, GST is already inside the price: `tax` is
+ * the GST part of netSubtotal and is NOT added to grandTotal. Otherwise tax is added on top.
+ *
+ * Free delivery is decided on `freeDeliveryBase` (the amount before the online-payment offer),
+ * so choosing Pay Online can never take away free delivery.
  */
 export function calculateShippingAndTax(
   netSubtotal: number,
-  config?: PricingConfiguration | null
+  config?: PricingConfiguration | null,
+  freeDeliveryBase: number = netSubtotal
 ): {
   shipping: number;
   tax: number;
   grandTotal: number;
   taxEnabled: boolean;
+  taxIncluded: boolean;
   taxRate: number;
   shippingEnabled: boolean;
   freeDeliveryEnabled: boolean;
@@ -146,7 +196,10 @@ export function calculateShippingAndTax(
 
   const taxEnabled = config ? Boolean(config.tax_enabled) : false;
   const taxRate = taxEnabled ? Math.max(0, Number(config?.tax_rate || 0)) : 0;
-  const tax = taxEnabled && taxRate > 0 ? Math.round(safeNet * (taxRate / 100)) : 0;
+  const taxIncluded = isTaxIncluded(config);
+  const tax = Math.round(
+    taxIncluded ? safeNet * (taxRate / (100 + taxRate)) : safeNet * (taxRate / 100)
+  );
 
   const shippingEnabled = config ? Boolean(config.shipping_enabled) : false;
   const freeDeliveryEnabled = config ? Boolean(config.free_delivery_enabled) : false;
@@ -155,20 +208,21 @@ export function calculateShippingAndTax(
 
   let shipping = 0;
   if (shippingEnabled && safeNet > 0) {
-    if (freeDeliveryEnabled && safeNet >= freeDeliveryMinAmount) {
+    if (freeDeliveryEnabled && freeDeliveryBase >= freeDeliveryMinAmount) {
       shipping = 0;
     } else {
       shipping = Math.max(0, configuredShipping);
     }
   }
 
-  const grandTotal = Math.max(0, Math.round(safeNet + tax + shipping));
+  const grandTotal = Math.max(0, Math.round(safeNet + (taxIncluded ? 0 : tax) + shipping));
 
   return {
     shipping,
     tax,
     grandTotal,
     taxEnabled,
+    taxIncluded,
     taxRate,
     shippingEnabled,
     freeDeliveryEnabled,
@@ -318,7 +372,7 @@ export function calculateOrderTotals(
     getBestOnlinePaymentDiscount(activeDiscounts, netAfterCoupon, paymentMethod, totalQty);
 
   const netAfterDiscounts = Math.max(0, netAfterCoupon - onlinePaymentDiscount);
-  const { shipping, tax, grandTotal } = calculateShippingAndTax(netAfterDiscounts, config);
+  const { shipping, tax, grandTotal } = calculateShippingAndTax(netAfterDiscounts, config, netAfterCoupon);
 
   return {
     totalMrp,

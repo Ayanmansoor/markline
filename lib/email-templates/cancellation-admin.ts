@@ -25,6 +25,9 @@ export function getAdminCancellationEmailTemplate({
 
   const subject = `[ADMIN ALERT] Order Cancelled - #Ord-${shortId}`;
 
+  const cmsBaseUrl = process.env.CMS_API_BASE_URL?.replace(/\/$/, "");
+  const cmsOrdersUrl = cmsBaseUrl ? `${cmsBaseUrl}/orders` : "";
+
   const html = `
 <!DOCTYPE html>
 <html lang="en">
@@ -109,11 +112,13 @@ export function getAdminCancellationEmailTemplate({
               </table>
 
               <!-- CMS Action Button -->
+              ${cmsOrdersUrl ? `
               <div style="text-align: center; margin-top: 28px;">
-                <a href="http://192.168.0.107:3001/orders" target="_blank" style="display: inline-block; background-color: #09090b; color: #ffffff; text-decoration: none; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;">
+                <a href="${cmsOrdersUrl}" target="_blank" style="display: inline-block; background-color: #09090b; color: #ffffff; text-decoration: none; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;">
                   Open CMS Dashboard
                 </a>
               </div>
+              ` : ''}
             </td>
           </tr>
 

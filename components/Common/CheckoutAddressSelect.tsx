@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { calculateVariantPrice, calculateOrderTotals, computeCouponDiscount } from "@/lib/pricing";
+import { calculateVariantPrice, calculateOrderTotals, computeCouponDiscount, isTaxIncluded } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { AddressProps, newCartItem, userinterfce } from "@/types/interfaces";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import LoadRazorpay from "@/utils/loadrazorpay";
 import UpdateLocalstorageForOrder from "@/lib/UpdateLocalStorageForOrder";
-import SendMail from "@/lib/SendMailHelper";
+import { getAuthHeaders } from "@/lib/authHeaders";
 import { toast } from "sonner";
 import { useCartContext } from "@/Contexts/Cart.context";
 import { useAuth } from "@/Contexts/Auth.context";
@@ -161,7 +161,7 @@ function CheckoutAddressSelect({
                 order_header: orderHeader,
                 products: itemsList,
                 recaptchaToken: token,
-            });
+            }, { headers: await getAuthHeaders() });
 
             if (paymentMethod === "COD") {
                 setIsSubmittingOrder(false);
@@ -174,7 +174,6 @@ function CheckoutAddressSelect({
                     address: selectedAddress,
                 });
                 setIsConfirmedModalOpen(true);
-                await SendMail({ data: [data.data], user: currentuser, address: selectedAddress });
                 clearCart();
                 if (typeof window !== "undefined") {
                     window.dispatchEvent(new Event("mkl-referral-updated"));
@@ -194,8 +193,7 @@ function CheckoutAddressSelect({
         try {
             const { data } = await axios.post("/api/create-order", {
                 orderId: savedOrder?.id,
-                amount: totalAmount * 100,
-            });
+            }, { headers: await getAuthHeaders() });
 
             const razorpayLoaded = await LoadRazorpay();
             if (!razorpayLoaded) {
@@ -245,7 +243,8 @@ function CheckoutAddressSelect({
             setTimeout(() => {
                 paymentObject.open();
             }, 100);
-        } catch (error) {
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || "Could not start the payment. Please try again.");
             console.error("Payment Init Error:", error);
             setIsSubmittingOrder(false);
         }
@@ -257,7 +256,7 @@ function CheckoutAddressSelect({
         savedOrder: any
     ) => {
         try {
-            const { data } = await axios.post('/api/bulk-update-orders', {
+            await axios.post('/api/bulk-update-orders', {
                 OrderedProducts: savedOrder,
                 user_id: userObj?.id,
                 razorpay_payment_id: razorpayResponse.razorpay_payment_id,
@@ -274,7 +273,6 @@ function CheckoutAddressSelect({
                 address: selectedAddress,
             });
             setIsConfirmedModalOpen(true);
-            await SendMail({ data: [data.updated || data.data], user: userObj, address: selectedAddress });
             clearCart();
             if (typeof window !== "undefined") {
                 window.dispatchEvent(new Event("mkl-referral-updated"));
@@ -359,6 +357,7 @@ function CheckoutAddressSelect({
                                 taxEnabled={Boolean(configuration.tax_enabled)}
                                 taxRate={Number(configuration.tax_rate || 0)}
                                 taxAmount={taxAmount}
+                                taxIncluded={isTaxIncluded(configuration)}
                                 shippingEnabled={Boolean(configuration.shipping_enabled)}
                                 shippingCharge={shippingAmount}
                                 totalPayable={totalAmount}
