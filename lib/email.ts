@@ -51,8 +51,11 @@ export function createSmtpTransporter() {
       user: smtpUser,
       pass: smtpPass,
     },
+    // Always encrypt and check the mail server's certificate, so the password and the
+    // customer details cannot be read or redirected on the way.
+    requireTLS: process.env.SMTP_SECURE !== "true", // on port 587, refuse to send without encryption
     tls: {
-      rejectUnauthorized: false,
+      minVersion: "TLSv1.2",
     },
   });
 }

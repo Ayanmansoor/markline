@@ -9,10 +9,12 @@ import { OrderStatus } from "@/components/Order/OrderStatus"
 import { ShipmentTrackingCard } from "@/components/Order/ShipmentTrackingCard"
 import { OrderProductRow } from "@/components/Order/OrderProductRow"
 import { CancelOrderModal } from "@/components/Order/CancelOrderModal"
+import { ReturnRequestModal } from "@/components/Order/ReturnRequestModal"
+import { claimStatusText, normalizeClaimStatus } from "@/lib/returnRules"
 import OrderDetails from "@/components/Common/OrderDetailsinvioce"
 import CategoriesSection from "@/components/Common/CategoriesSection"
 import ProductCard from "@/components/Common/ProductCard"
-import { MapPin, CreditCard, Calendar, Hash, Tag, FileText, ArrowLeft, ShieldCheck, Phone, PackageCheck, Truck, XCircle } from "lucide-react"
+import { MapPin, CreditCard, Calendar, Hash, Tag, FileText, ArrowLeft, ShieldCheck, Phone, PackageCheck, Truck, XCircle, RotateCcw } from "lucide-react"
 import Link from "next/link"
 import { getOrderBreakdown } from "@/lib/pricing"
 import { getOrderTracking, statusLabel } from "@/lib/orderTracking"
@@ -45,6 +47,7 @@ export default function OrderPage() {
 
     const { user, loading: isAuthLoading } = useAuth()
     const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
+    const [isReturnModalOpen, setIsReturnModalOpen] = useState(false)
 
     const cacheKey = user?.id && orderid ? `mkl_order_${user.id}_${orderid}` : null
 
@@ -100,6 +103,35 @@ export default function OrderPage() {
         : isOrderQueryError
             ? "Failed to load order details"
             : (!loading && !orderRecord ? "Order details not found" : null)
+
+    // Return eligibility and existing return requests come from the server, never from page data.
+    const {
+        data: returnInfo,
+        isLoading: isReturnInfoLoading,
+        refetch: refetchReturnInfo,
+    } = useQuery({
+        queryKey: ["order_return", user?.id, orderid],
+        enabled: !isAuthLoading && !!user?.id && !!orderid && !!orderRecord,
+        queryFn: async () => {
+            const headers: Record<string, string> = {}
+            try {
+                const { data } = await mysupabase.auth.getSession()
+                if (data?.session?.access_token) headers["Authorization"] = `Bearer ${data.session.access_token}`
+            } catch {
+                // the server also reads the session cookie
+            }
+            const res = await fetch(`/api/user/order/return?orderId=${encodeURIComponent(orderid!)}`, { headers, cache: "no-store" })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) throw new Error(json?.error || "Could not load return details")
+            return json as {
+                eligibility: { allowed: boolean; code: string; reason: string; deadline: string | null; deliveredAt: string | null }
+                latestClaim: { claim_id: string; status: string; created_at: string; rejected_reason: string | null } | null
+            }
+        },
+        staleTime: 1000 * 60,
+        refetchOnWindowFocus: false,
+        retry: 1,
+    })
 
     const { data: trending = [] } = useQuery({
         queryKey: ["trendingproducts"],
@@ -166,6 +198,10 @@ export default function OrderPage() {
 
     const trendingList = Array.isArray(trending) ? trending : []
 
+    const returnEligibility = returnInfo?.eligibility
+    const latestReturnClaim = returnInfo?.latestClaim || null
+    const latestClaimRejected = latestReturnClaim && ['CANCELED', 'CANCELLED'].includes(normalizeClaimStatus(latestReturnClaim.status))
+
     return (
         <div className="bg-white min-h-screen">
             {/* Top Navigation Bar */}
@@ -218,6 +254,16 @@ export default function OrderPage() {
                             </button>
                         )}
 
+                        {!isCancelled && returnInfo && returnEligibility?.allowed && (
+                            <button
+                                onClick={() => setIsReturnModalOpen(true)}
+                                className="px-4 py-2.5 bg-zinc-900 hover:bg-black text-white border border-zinc-900 text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 active:scale-95"
+                            >
+                                <RotateCcw size={15} />
+                                <span>Request Return</span>
+                            </button>
+                        )}
+
                         <OrderDetails order={{
                             ...orderRecord,
                             order_items: itemsList
@@ -225,6 +271,34 @@ export default function OrderPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Return status / window */}
+            {!isCancelled && !isReturnInfoLoading && returnInfo && (
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6" data-return-info>
+                    <div className="flex flex-col gap-1 text-xs">
+                        {latestReturnClaim && (
+                            <p className="font-semibold text-gray-900 flex items-center gap-1.5">
+                                <RotateCcw size={14} className="text-gray-500" />
+                                <span>{claimStatusText(latestReturnClaim.status)}</span>
+                                {latestClaimRejected && latestReturnClaim.rejected_reason && (
+                                    <span className="font-medium text-gray-600">: {latestReturnClaim.rejected_reason}</span>
+                                )}
+                            </p>
+                        )}
+                        {returnEligibility?.allowed && returnEligibility.deadline && (
+                            <p className="text-gray-600">You can request a return until {formatDate(returnEligibility.deadline)}.</p>
+                        )}
+                        {returnEligibility?.code === 'WINDOW_CLOSED' && returnEligibility.deadline && (
+                            <p className="text-gray-400">Return window closed on {formatDate(returnEligibility.deadline)}.</p>
+                        )}
+                        {returnEligibility?.code === 'NOT_DELIVERED' && tracking.step === 3 && (
+                            <p className="text-gray-500">
+                                Need to return this order? <a href="mailto:stylemarkline@gmail.com" className="underline font-semibold text-gray-700">Contact support</a>.
+                            </p>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {/* Main Content Area */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 ">
@@ -396,6 +470,23 @@ export default function OrderPage() {
                         </div>
                     </CategoriesSection>
                 </div>
+            )}
+
+            {/* Return Request Modal */}
+            {returnEligibility?.allowed && (
+                <ReturnRequestModal
+                    isOpen={isReturnModalOpen}
+                    onClose={() => setIsReturnModalOpen(false)}
+                    orderId={orderRecord.id || orderid}
+                    deadline={returnEligibility.deadline}
+                    onSuccess={() => {
+                        if (cacheKey && typeof window !== "undefined") {
+                            sessionStorage.removeItem(cacheKey)
+                        }
+                        refetchReturnInfo()
+                        refetchOrder()
+                    }}
+                />
             )}
 
             {/* Cancel Order Modal */}

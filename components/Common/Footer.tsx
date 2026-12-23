@@ -6,7 +6,7 @@ import { PiFacebookLogo } from "react-icons/pi";
 import { PiInstagramLogoThin } from "react-icons/pi";
 import Link from 'next/link';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion';
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha';
 
 import z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -233,15 +233,15 @@ function Footer() {
         <p className='text-p20 font-light text-third text-center text-primary '>Follow Us</p>
         <hr className='w-full absolute top-8 text-primary ' />
         <div className=' container mx-auto h-auto px-20 py-3 flex justify-center items-center gap-5'>
-          <Link href={"https://www.instagram.com/shopmarkline"} target='_blank' rel='noreferrer noindex' className='flex items-center gap-1 group '>
+          <Link href={"https://www.instagram.com/shopmarkline"} aria-label="Markline on Instagram" target='_blank' rel='noreferrer noindex' className='flex items-center gap-1 group '>
             <PiInstagramLogoThin className='text-[35px] rounded-2xl text-primary p-1 bg-third' />
 
           </Link>
-          <Link href={"https://www.facebook.com/shopmarkline"} rel='noreferrer noindex' target='_blank' className='flex items-center gap-1'>
+          <Link href={"https://www.facebook.com/shopmarkline"} aria-label="Markline on Facebook" rel='noreferrer noindex' target='_blank' className='flex items-center gap-1'>
             <PiFacebookLogo className='text-[35px] rounded-2xl text-primary p-1 bg-third' />
 
           </Link>
-          <Link href={"https://in.pinterest.com/shopmarkline"} rel='noreferrer noindex' target='_blank' className='flex items-center gap-1'>
+          <Link href={"https://in.pinterest.com/shopmarkline"} aria-label="Markline on Pinterest" rel='noreferrer noindex' target='_blank' className='flex items-center gap-1'>
             <SlSocialPintarest className='text-[35px] rounded-2xl text-primary p-1 bg-third' />
           </Link>
         </div>

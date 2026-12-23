@@ -6,7 +6,7 @@
 // import z from 'zod'
 // import { useForm } from 'react-hook-form'
 // import axios from 'axios'
-// import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+// import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 
 
 // const claimRequestFromschema=z.object({
@@ -155,7 +155,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertCircle, Upload, X, Loader2 } from "lucide-react"
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 import { useAuth } from "@/Contexts/Auth.context"
 
 // Zod validation schema

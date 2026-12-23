@@ -1,7 +1,6 @@
 import React from 'react'
 import Link from 'next/link';
-import ClaimRequestFrom from '@/components/Forms/ClaimRequestFrom';
-import { AlertCircle, Mail, ShieldCheck } from 'lucide-react';
+import { AlertCircle, RotateCcw, ShieldCheck } from 'lucide-react';
 
 export const metadata = {
   title: "Product Claim Policy | Markline",
@@ -68,24 +67,28 @@ function page() {
 
             <ol className="list-decimal list-inside">
               <li className="text-lg text-primary font-medium">
-                Email us at{" "}
-                <Link
-                  href="mailto:stylemarkline@gmail.com"
-                  className="text-blue-600 underline"
-                >
-                  stylemarkline@gmail.com
-                </Link>{" "}
-                or submit a request through our Claim Form (if available).
+                Log in, go to{" "}
+                <Link href="/user" className="text-blue-600 underline">
+                  My Orders
+                </Link>
+                , open the order, and click <strong>&quot;Request Return&quot;</strong>. Requests can be
+                made only while logged in.
               </li>
 
               <li className="text-lg text-primary font-medium">
-                Include your Order ID, product name, issue description, and supporting
-                photo or video evidence.
+                Raise the request within <strong>2 days (48 hours)</strong> of delivery. Requests
+                after 2 days are not accepted.
               </li>
 
               <li className="text-lg text-primary font-medium">
-                Our support team will review your claim within{" "}
-                <strong>2–3 business days</strong>.
+                Choose the reason, describe the issue, and upload <strong>2–5 clear photos</strong>{" "}
+                showing the whole item, the damaged area, and the label/tag.
+              </li>
+
+              <li className="text-lg text-primary font-medium">
+                Our team will review your request within{" "}
+                <strong>24–48 hours</strong> and email you the result. After approval, a pickup
+                is arranged.
               </li>
             </ol>
           </section>
@@ -117,8 +120,7 @@ function page() {
             </ul>
 
             <p className="text-lg text-primary font-medium mt-2">
-              If a return is required, pickup or shipping instructions will be shared
-              by our support team.
+              If a return is approved, a pickup will be arranged.
             </p>
           </section>
 
@@ -211,7 +213,7 @@ function page() {
                 </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">3</span>
-                  <span><strong>Report Promptly:</strong> Claims must be filed via email within <strong>48 hours</strong> of delivery. Late requests may not be eligible for replacement.</span>
+                  <span><strong>Report Promptly:</strong> Request a return from My Orders within <strong>48 hours</strong> of delivery. Requests after 2 days are not accepted.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">4</span>
@@ -222,20 +224,19 @@ function page() {
 
             <div className="bg-gray-50 p-5 rounded-lg border border-dashed border-gray-300">
               <p className="text-sm text-gray-500 mb-4 italic text-center">
-                Click the button below to start your claim. Please remember to attach your photos to the email before sending.
+                Log in, open your order, and click &quot;Request Return&quot;. You will need 2–5 clear photos.
               </p>
 
               <Link
-                href={"mailto:stylemarkline@gmail.com"}
+                href="/user"
                 className="flex items-center justify-center gap-2 bg-gray-900 hover:bg-black text-white px-8 py-4 rounded-lg font-bold text-base transition-all  active:scale-95"
               >
-                <Mail size={22} />
-                Report Damaged Product
+                <RotateCcw size={22} />
+                Request a return from your orders
               </Link>
             </div>
           </div>
         </div>
-        {/* <ClaimRequestFrom /> */}
       </section>
 
     </>

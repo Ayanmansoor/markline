@@ -1,4 +1,5 @@
 import React from 'react'
+import Link from 'next/link';
 import { mergeMetadata } from '@/app/layout';
 export const metadata = mergeMetadata({
     title: "Return Policy | Markline",
@@ -121,24 +122,33 @@ function Returnpolicy() {
 
                     <ol className="list-decimal list-inside text-sm md:text-base">
                         <li>
-                            Contact us at{" "}
-                            <strong>stylemarkline@gmail.com</strong> within <strong>2 days</strong> of delivery
+                            Log in and go to{" "}
+                            <Link href="/user" className="text-primary underline">My Orders</Link>, open the order, and click{" "}
+                            <strong>&quot;Request Return&quot;</strong>
                         </li>
                         <li>
-                            Share your Order ID, product details, and reason for return
+                            Raise the request within <strong>2 days (48 hours)</strong> of delivery.
+                            Requests after 2 days are not accepted
                         </li>
                         <li>
-                            Attach clear images or videos showing the issue (if applicable)
+                            Choose the reason, describe the issue, and upload <strong>2–5 clear photos</strong>{" "}
+                            (the whole item, the damaged area, and the label/tag)
                         </li>
                         <li>
-                            Our team will review and guide you through the next steps
+                            Our team will review your request within <strong>24–48 hours</strong> and email you the result
                         </li>
                     </ol>
 
                     <p className="text-sm md:text-base">
-                        If approved, return pickup or shipping instructions will be shared
-                        by our support team.
+                        If approved, a return pickup will be arranged.
                     </p>
+
+                    <Link
+                        href="/user"
+                        className="inline-flex items-center justify-center bg-gray-900 hover:bg-black text-white px-6 py-3 rounded-lg font-semibold text-sm transition-all active:scale-95"
+                    >
+                        Request a return from your orders
+                    </Link>
                 </section>
 
                 {/* Exchange Policy */}

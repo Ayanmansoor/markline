@@ -1,6 +1,7 @@
 import HomePage from "@/components/Pages/Home.page";
 import { mergeMetadata } from "./layout";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
+import { getShopVideos } from "@/lib/shopVideos";
 
 export const metadata = mergeMetadata({
   title:
@@ -60,6 +61,7 @@ export default async function Home() {
     { data: allHomeBanners = [] },
     { data: allcollection = [] },
     { data: groupOfProductsData = [] },
+    shopVideos,
   ] = await Promise.all([
     mysupabase
       .from("HomeBanner")
@@ -89,6 +91,8 @@ export default async function Home() {
           )
       `)
       .order("index", { ascending: true }),
+    // "Shop By Videos" (table: shop_videos, managed in the CMS). Returns [] on any problem, which hides the section.
+    getShopVideos(),
   ]);
 
   const validHomeBanners = (allHomeBanners || []).filter((b: any) => Boolean(b?.image_url));
@@ -108,6 +112,7 @@ export default async function Home() {
         initialPromotionalBanners={promotionalBanners}
         initialCollections={allcollection || []}
         initialGroupOfProducts={initialGroupOfProducts}
+        initialShopVideos={shopVideos}
       />
     </>
   );

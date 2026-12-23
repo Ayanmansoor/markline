@@ -5,7 +5,7 @@ import z from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
-import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import { useGoogleReCaptcha } from "@/components/Common/LazyReCaptcha";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, KeyRound, Loader2, ArrowLeft, ArrowRight } from "lucide-react";
 import { mysupabase } from "@/Supabase/SupabaseConfig";

@@ -7,7 +7,7 @@ import { MapPin, Check, Loader2, AlertCircle } from "lucide-react";
 import { DialogOrderSummary } from "./DialogOrderSummary";
 import axios from "axios";
 import { AddressProps, newCartItem, userinterfce } from "@/types/interfaces";
-import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import { useGoogleReCaptcha } from "@/components/Common/LazyReCaptcha";
 import LoadRazorpay from "@/utils/loadrazorpay";
 import UpdateLocalstorageForOrder from "@/lib/UpdateLocalStorageForOrder";
 import { getAuthHeaders } from "@/lib/authHeaders";

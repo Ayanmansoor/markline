@@ -10,7 +10,7 @@ import Image from "next/image";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import axios from "axios";
-import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import { useGoogleReCaptcha } from "@/components/Common/LazyReCaptcha";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Phone, ArrowRight, Loader2, ShieldCheck, KeyRound, ArrowLeft } from "lucide-react";
 import { mysupabase } from "@/Supabase/SupabaseConfig";

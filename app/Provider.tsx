@@ -1,7 +1,7 @@
 'use client'
 import React, { useState } from 'react'
 import { QueryClientProvider, QueryClient } from 'react-query'
-import { GoogleReCaptchaProvider } from 'react-google-recaptcha-v3';
+import { GoogleReCaptchaProvider } from '@/components/Common/LazyReCaptcha';
 
 
 import { CollectionsProvider } from '@/Contexts/Collections.context';

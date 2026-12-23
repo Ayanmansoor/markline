@@ -1,6 +1,6 @@
 'use client'
 import React, { useState } from 'react'
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha';
 
 import z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'

@@ -44,7 +44,7 @@ const WhatsAppCartButton = ({ cartItem }: WhatsAppCartButtonProps) => {
     return (
         <button
             onClick={handleInquiry}
-            className="flex w-full items-center justify-center gap-2 bg-[#25D366] hover:bg-[#128C7E] text-white px-2 py-1.5 text-sm  font-bold rounded shadow transition-all active:scale-95"
+            className="flex w-full items-center justify-center gap-2 bg-[#128C7E] hover:bg-[#075E54] text-white px-2 py-1.5 text-sm  font-bold rounded shadow transition-all active:scale-95"
         >
             <svg
                 viewBox="0 0 24 24"

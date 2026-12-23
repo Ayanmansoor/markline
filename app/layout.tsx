@@ -9,7 +9,6 @@ import { CartProvider } from "@/Contexts/Cart.context";
 import Provider from "./Provider";
 import Footer from "@/components/Common/Footer";
 import { WishlistProvider } from "@/Contexts/wishlist";
-import { GoogleTagManager } from "@next/third-parties/google";
 import Subcribes from "@/components/Common/Subcribes ";
 import OrderConfirmed from "@/components/Common/OrderConfirm";
 import { Toaster } from "@/components/ui/sonner";
@@ -240,10 +239,19 @@ export default async function RootLayout({
         suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} ${jakarta.variable} antialiased bg-gray-50 text-foreground min-h-screen`}
       >
-        <GoogleTagManager gtmId={process.env.NEXT_PUBLIC_TAGMANAGER || ""} />
+        {/* Google Tag Manager: the dataLayer is created right away so no events are lost,
+            but gtm.js itself loads after the page has finished loading (keeps the main thread free). */}
+        <Script id="gtm-init" strategy="afterInteractive">
+          {`window.dataLayer=window.dataLayer||[];window.dataLayer.push({"gtm.start":new Date().getTime(),event:"gtm.js"});`}
+        </Script>
+        <Script
+          id="gtm-script"
+          strategy="lazyOnload"
+          src={`https://www.googletagmanager.com/gtm.js?id=${process.env.NEXT_PUBLIC_TAGMANAGER || ""}`}
+        />
         <Script
           id="meta-pixel"
-          strategy="afterInteractive"
+          strategy="lazyOnload"
         >
           {`
           !function(f,b,e,v,n,t,s)

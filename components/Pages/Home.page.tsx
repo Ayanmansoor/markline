@@ -8,7 +8,8 @@ const OfferPopupDialog = dynamic(() => import("../Common/OfferPopupDialog"), { s
 import Hero from "../Common/Hero";
 import CategoriesSection from "../Common/CategoriesSection";
 import Discount from "../Discounts/Discount";
-import LeatestCollection from "../Collections/LeatestCollection";
+import ShopVideosSection from "../ShopVideos/ShopVideosSection";
+import { ShopVideo } from "../ShopVideos/shopVideoUtils";
 import TrustBadgesBar from "../Home/TrustBadgesBar";
 import ProductCardSkeleton from "../Skeleton/ProductCardSkeleton";
 import MainCollections from "../Home/MainCollections";
@@ -46,9 +47,10 @@ interface HomePageProps {
   initialPromotionalBanners?: any[];
   initialCollections?: any;
   initialGroupOfProducts?: any;
+  initialShopVideos?: ShopVideo[];
 }
 
-function HomePage({ initialBanners, initialPromotionalBanners, initialCollections, initialGroupOfProducts }: HomePageProps) {
+function HomePage({ initialBanners, initialPromotionalBanners, initialCollections, initialGroupOfProducts, initialShopVideos = [] }: HomePageProps) {
   const [selected, setSelected] = useState("women");
 
   const handleSelect = (option: string) => {
@@ -509,7 +511,7 @@ function HomePage({ initialBanners, initialPromotionalBanners, initialCollection
         viewport={{ once: true, amount: 0.1 }}
         variants={fadeInVariants}
       >
-        <LeatestCollection url={"collections"} />
+        <ShopVideosSection videos={initialShopVideos} url={"collections"} />
       </motion.div>
 
       <TrustBadgesBar />

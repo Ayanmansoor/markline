@@ -1,11 +1,12 @@
-'use client '
+'use client'
 import React from 'react'
 import Link from 'next/link';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { GoArrowUpRight } from "react-icons/go";
 import 'swiper/css';
 import 'swiper/css/pagination';
-import { Pagination, Autoplay, EffectFade } from 'swiper/modules';
+import { Pagination } from 'swiper/modules';
+import LazyVideo from '../Common/LazyVideo';
 
 
 function LeatestCollection({ url }: { url: string }) {
@@ -49,14 +50,14 @@ function LeatestCollection({ url }: { url: string }) {
                     className="mySwiper w-full relative h-full"
                 >
                     <SwiperSlide className=' max-w-full relative h-full px-1 '>
-                        <Link href={'/collections/women'} className='w-full relative h-full '>
-                            <video src="/advertise-one.mp4" className='w-full relative h-full object-contain object-bottom' poster='' autoPlay loop muted ></video>
+                        <Link href={'/collections/women'} aria-label="Shop women's collection" className='w-full relative h-full '>
+                            <LazyVideo src="/advertise-one.mp4" className='w-full relative h-full object-contain object-bottom' />
                         </Link>
                     </SwiperSlide>
 
                     <SwiperSlide className='max-w-full relative h-full  px-1 hidden md:block '>
-                        <Link href={'/collections/women'} className='w-full relative h-full '>
-                            <video src="/advertise-one.mp4" className='w-full relative h-full object-contain object-bottom' autoPlay loop muted ></video>
+                        <Link href={'/collections/women'} aria-label="Shop women's collection" className='w-full relative h-full '>
+                            <LazyVideo src="/advertise-one.mp4" className='w-full relative h-full object-contain object-bottom' />
                         </Link>
                     </SwiperSlide>
                 </Swiper>

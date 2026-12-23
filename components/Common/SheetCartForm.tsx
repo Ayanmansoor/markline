@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import z from 'zod'
 import axios from 'axios'
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 
 import { submitOrders } from '@/Supabase/acceptOrderForm'
 import { mysupabase } from '@/Supabase/SupabaseConfig'

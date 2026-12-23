@@ -46,7 +46,7 @@ function Navbar() {
 
                 <div className='flex items-center gap-5'>
                     <Link href={'/'} className={`  lg:block hidden text-3xl md:text-3xl lg:text-4xl font-semibold md:font-semibold italic  text-primary  text-center `}>MARKLINE</Link>
-                    <ul className={`  2xl:hidden items-center gap-2 relative md:gap-3    text-primary flex  `}>
+                    <div className={`  2xl:hidden items-center gap-2 relative md:gap-3    text-primary flex  `}>
 
 
 
@@ -65,10 +65,10 @@ function Navbar() {
 
 
 
-                    </ul>
+                    </div>
 
                 </div>
-                <ul className={`  2xl:flex hidden items-center gap-2 relative md:gap-3    text-primary  `}>
+                <div className={`  2xl:flex hidden items-center gap-2 relative md:gap-3    text-primary  `}>
 
 
 
@@ -85,9 +85,9 @@ function Navbar() {
 
 
 
-                </ul>
+                </div>
 
-                <ul className='flex w-full lg:w-fit justify-between  lg:justify-end items-center gap-2 sm:gap-4 '>
+                <div className='flex w-full lg:w-fit justify-between  lg:justify-end items-center gap-2 sm:gap-4 '>
                     <SideBarNew />
                     <Link href={'/'} className={` text-3xl md:text-3xl block lg:hidden italic lg:text-4xl font-semibold md:font-semibold   text-primary  text-center `}>MARKLINE</Link>
 
@@ -98,30 +98,30 @@ function Navbar() {
                             <Search height={23} className='  cursor-pointer' onClick={(es) => route.push("/search")} />
                         }
 
-                        <li className='hidden md:flex gap-1 items-center text-p18 font-medium cursor-pointer'>
-                            <Link href={"/wishlist"} className='relative h-auto w-auto group'>
+                        <div className='hidden md:flex gap-1 items-center text-p18 font-medium cursor-pointer'>
+                            <Link href={"/wishlist"} aria-label="Wishlist" className='relative h-auto w-auto group'>
                                 <Heart height={23} width={23} className='text-primary group-hover:fill-red-500 group-hover:text-red-500 transition-colors' />
                                 {
                                     wishlist?.length > 0 &&
                                     <p className='p-1 h-fit rounded-full text-[12px] leading-[0.6] absolute -top-2 -right-2 flex items-center justify-center w-fit font-normal bg-red-500 text-white'>{wishlist?.length}</p>
                                 }
                             </Link>
-                        </li>
+                        </div>
 
-                        <li className='flex gap-1 items-center text-p18 font-medium cursor-pointer'>
-                            <Link href={"/carts"} className='relative h-auto w-auto'>
+                        <div className='flex gap-1 items-center text-p18 font-medium cursor-pointer'>
+                            <Link href={"/carts"} aria-label="Cart" className='relative h-auto w-auto'>
                                 <ShoppingBag height={23} width={23} className='text-primary' />
                                 {
                                     cart.length > 0 &&
                                     <p className='p-1 h-fit rounded-full text-[12px] leading-[0.6] absolute -top-2 -right-1 flex items-center justify-center w-fit font-normal bg-gray-800 text-white'>{cart?.length}</p>
                                 }
                             </Link>
-                        </li>
+                        </div>
 
                         <NavUser />
 
                     </div>
-                </ul>
+                </div>
             </section>
         </nav>
     )

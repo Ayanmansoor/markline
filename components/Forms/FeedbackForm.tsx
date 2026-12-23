@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, Controller } from 'react-hook-form'
 import z from 'zod'
 import axios from 'axios'
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 import React, { useState } from "react";
 import { toast } from 'sonner'
 

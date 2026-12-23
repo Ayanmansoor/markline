@@ -9,7 +9,7 @@ import {
 import z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { addressDailogprops } from '@/types/interfaces'
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 import { useForm } from 'react-hook-form'
 import axios from 'axios'
 import { mysupabase } from '@/Supabase/SupabaseConfig'

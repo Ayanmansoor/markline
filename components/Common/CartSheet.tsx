@@ -16,7 +16,7 @@ import { useCartContext } from '@/Contexts/Cart.context';
 
 import { AddressProps, CartItem, Colors, newCartItem, OrderProps, ProductsProps, Sizes, updateQuantityProps, userinterfce } from '@/types/interfaces';
 import { IoIosClose } from 'react-icons/io';
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
 
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
