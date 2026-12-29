@@ -118,9 +118,9 @@ function page() {
                     </p>
                 </section>
 
-                {/* 8. Returns, Exchanges & Refunds */}
+                {/* 8. Returns & Refunds */}
                 <section className="space-y-4">
-                    <h2 className="text-2xl font-semibold tracking-tight">8. Returns, Exchanges & Refunds</h2>
+                    <h2 className="text-2xl font-semibold tracking-tight">8. Returns & Refunds</h2>
                     <p>
                         Customer satisfaction is our priority. If you receive a damaged, defective, or incorrect apparel item, please refer to our comprehensive <Link href={'/return-policy'} className="text-primary font-medium underline">Return Policy</Link> and <Link href={'/claim-policy'} className="text-primary font-medium underline">Product Claim Policy</Link> for step-by-step instructions on initiating returns and claim verification.
                     </p>

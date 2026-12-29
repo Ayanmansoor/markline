@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyWebhookSignature } from "@/lib/razorpay";
-import { confirmPaidOrder } from "@/lib/payments";
+import { confirmPaidOrder, finalizeMagicOrder } from "@/lib/payments";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 
 export async function POST(req: NextRequest) {
@@ -51,18 +51,45 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "success", order_id: result.orderId }, { status: 200 });
     }
 
-    // 2. Process Failed Payment Events
+    // 2. Magic Checkout cash-on-delivery orders: no online payment, so Razorpay reports them
+    //    with these events. finalizeMagicOrder() checks the amounts and completes the order.
+    if (event.event === "order.placed" || event.event === "payment.pending") {
+      const paymentEntity = event.payload?.payment?.entity;
+      const orderEntity = event.payload?.order?.entity;
+      const razorpayOrderId = orderEntity?.id || paymentEntity?.order_id;
+
+      if (!razorpayOrderId) {
+        console.warn(`[Razorpay Webhook] ${event.event} without an order id`);
+        return NextResponse.json({ status: "skipped", reason: "no_order_id" }, { status: 200 });
+      }
+
+      const result = await finalizeMagicOrder({ razorpayOrderId, razorpayPaymentId: paymentEntity?.id });
+
+      if (!result.ok) {
+        return result.retryable
+          ? NextResponse.json({ error: result.error }, { status: 500 })
+          : NextResponse.json({ status: "skipped", reason: result.error }, { status: 200 });
+      }
+      return NextResponse.json(
+        { status: result.alreadyPaid ? "already_done" : "success", order_id: result.orderId },
+        { status: 200 }
+      );
+    }
+
+    // 3. Process Failed Payment Events
     if (event.event === "payment.failed") {
       const razorpayOrderId = event.payload?.payment?.entity?.order_id;
 
       // Match on the ID our server saved. Payment notes can be set by the browser.
       if (razorpayOrderId) {
-        // Only mark FAILED if still PENDING
+        // Only mark FAILED if still PENDING. A Magic order completed as cash on delivery is also
+        // PENDING (until the courier collects), and events can arrive out of order, so COD is skipped.
         const { error } = await mysupabase
           .from("orders")
           .update({ payment_status: "FAILED" })
           .eq("razorpay_order_id", razorpayOrderId)
-          .eq("payment_status", "PENDING");
+          .eq("payment_status", "PENDING")
+          .or("payment_method.is.null,payment_method.neq.COD");
         if (error) {
           console.error(`[Razorpay Webhook] Could not record failure for ${razorpayOrderId}:`, error);
         }

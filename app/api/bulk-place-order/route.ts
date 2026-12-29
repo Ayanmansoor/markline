@@ -1,12 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isPromoActive } from "@/lib/pricing";
+import { calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isPromoActive, getCodFee, isCodEnabled } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
 import { sendOrderEmails } from "@/lib/orderEmails";
 import { getAuthenticatedUser } from "@/lib/authHelper";
 import { addressBelongsToUser, parseQuantity } from "@/lib/orderGuards";
+import { priceCartItems, PricingError } from "@/lib/orderPricing";
 import { triggerCreatorOrderAttribution, resolveActiveCreatorAttribution, clearReferralVisitorCookie } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
@@ -58,50 +59,19 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Please select one of your saved delivery addresses." }, { status: 400 });
         }
 
-        // 2. Server-side Recalculation & Verification
-        const variantIds = itemsList.map(item => item.variant_id || item.variant?.id).filter(Boolean);
-        let dbVariants: any[] = [];
-        if (variantIds.length > 0) {
-            const { data, error } = await mysupabase
-                .from("product_variants")
-                .select("*, discounts:discount_key(*)")
-                .in("id", variantIds);
-            if (error) {
-                console.error("Error fetching db variants:", error);
-                return NextResponse.json({ error: "Failed to verify product variant pricing" }, { status: 400 });
+        // 2. Server-side Recalculation & Verification (shared with Magic Checkout)
+        let priced;
+        try {
+            priced = await priceCartItems(itemsList);
+        } catch (err) {
+            if (err instanceof PricingError) {
+                return NextResponse.json({ error: err.message }, { status: 400 });
             }
-            dbVariants = data || [];
+            throw err;
         }
-
-        let serverSubtotal = 0;
-        let serverDiscountAmount = 0;
-        const validatedItems = itemsList.map(item => {
-            const variantId = item.variant_id || item.variant?.id;
-            const dbVariant = dbVariants.find(v => v.id === variantId);
-            if (!dbVariant) {
-                throw new Error(`Variant with ID ${variantId} not found in database.`);
-            }
-
-            const priceDetails = calculateVariantPrice(dbVariant, dbVariant.discounts);
-            const qty = parseQuantity(item.quantity)!; // checked above
-
-            serverSubtotal += priceDetails.finalPrice * qty;
-            serverDiscountAmount += priceDetails.promoDiscount * qty;
-
-            return {
-                product_id: dbVariant.products_id,
-                variant_id: dbVariant.id,
-                quantity: qty,
-                mrp: priceDetails.mrp,
-                retail_price: priceDetails.retailPrice,
-                discount_amount: priceDetails.promoDiscount,
-                unit_price: priceDetails.finalPrice,
-                final_price: priceDetails.finalPrice * qty,
-                color: typeof item.color === 'object' ? JSON.stringify(item.color) : (item.color || JSON.stringify(item.variant?.selectedColor || dbVariant.colors)),
-                size: typeof item.size === 'object' ? JSON.stringify(item.size) : (item.size || JSON.stringify(item.variant?.selectedSize || dbVariant.sizes)),
-                discount_id: dbVariant.discounts?.discount_id || dbVariant.discount_key || null,
-            };
-        });
+        const serverSubtotal = priced.subtotal;
+        const serverDiscountAmount = priced.promoDiscount;
+        const validatedItems = priced.items;
 
         const visitorToken = req.cookies.get("mkl_ref_visitor")?.value;
         const creatorAttribution = await resolveActiveCreatorAttribution(visitorToken, user.id);
@@ -187,6 +157,12 @@ export async function POST(req: NextRequest) {
             grandTotal: serverGrandTotal,
         } = calculateShippingAndTax(netAfterDiscounts, storeConfig, netAfterCoupon);
 
+        // Cash on Delivery: refused when switched off in the CMS; its fee is added to the delivery charge
+        if (isCash && !isCodEnabled(storeConfig)) {
+            return NextResponse.json({ error: "Cash on Delivery is not available right now. Please pay online." }, { status: 400 });
+        }
+        const codFee = isCash ? getCodFee(storeConfig) : 0;
+
         const headerPayload = {
             user_id: user.id,
             address_id: addressId,
@@ -195,9 +171,9 @@ export async function POST(req: NextRequest) {
             order_mode: orderMode,
             subtotal: serverSubtotal,
             discount_amount: serverDiscountAmount + couponDiscount + onlinePaymentDiscount,
-            shipping_charge: serverShippingCharge,
+            shipping_charge: serverShippingCharge + codFee,
             tax_amount: serverTaxAmount,
-            grand_total: serverGrandTotal,
+            grand_total: serverGrandTotal + codFee,
             fulfillment_status: 'Pending',
             return_status: 'None',
             coupon_code: appliedCouponCode,

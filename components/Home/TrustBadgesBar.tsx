@@ -3,20 +3,14 @@
 import React from "react";
 import { Lock, Truck, IndianRupee, Wallet } from "lucide-react";
 import { useConfiguration } from "@/Contexts/Configuration.context";
+import { describeDeliveryRule, getCodFee, isCodEnabled } from "@/lib/pricing";
 
 export default function TrustBadgesBar() {
   const { configuration } = useConfiguration();
 
-  const shippingCharge = Number(configuration.shipping_charge || 0);
-  const freeMin = Number(configuration.free_delivery_min_amount || 0);
-
-  const freeDeliverySubtitle = !configuration.shipping_enabled
-    ? "Free shipping on all orders"
-    : configuration.free_delivery_enabled && freeMin > 0
-      ? shippingCharge > 0
-        ? `₹${shippingCharge.toLocaleString("en-IN")} below ₹${freeMin.toLocaleString("en-IN")} · Free above ₹${freeMin.toLocaleString("en-IN")}`
-        : `On orders above ₹${freeMin.toLocaleString("en-IN")}`
-      : `Standard delivery ₹${shippingCharge.toLocaleString("en-IN")}`;
+  // Fixed charge or slabs, from the CMS
+  const freeDeliverySubtitle = describeDeliveryRule(configuration);
+  const codFee = getCodFee(configuration);
 
   const items = [
     {
@@ -29,11 +23,15 @@ export default function TrustBadgesBar() {
       title: "Free Delivery",
       subtitle: freeDeliverySubtitle,
     },
-    {
-      icon: IndianRupee,
-      title: "Cash on Delivery",
-      subtitle: "Pay with cash or UPI at doorstep",
-    },
+    ...(isCodEnabled(configuration)
+      ? [{
+          icon: IndianRupee,
+          title: "Cash on Delivery",
+          subtitle: codFee > 0
+            ? `Pay at doorstep (+₹${codFee.toLocaleString("en-IN")} COD fee)`
+            : "Pay with cash or UPI at doorstep",
+        }]
+      : []),
   ];
 
   return (

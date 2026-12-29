@@ -194,7 +194,7 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
                 <span>-₹{creatorDiscount}</span>
               </div>
             )}
-            {taxEnabled && tax > 0 && (
+            {taxEnabled && !taxIncluded && tax > 0 && (
               <div className='flex items-center justify-between text-xs text-gray-600'>
                 <span>{getTaxLabel(taxRate, taxIncluded)}</span>
                 <span className='font-semibold text-gray-900'>{taxIncluded ? '' : '+'}₹{tax}</span>
@@ -212,6 +212,9 @@ function BuyComponent({ product, variant, user, setConfirm, selectedAddress }: N
               <span className='text-gray-900 font-medium text-base'>Total Payable</span>
               <span className='text-gray-900 font-semibold text-lg'>₹{grandTotal}</span>
             </div>
+            {taxEnabled && taxIncluded && (
+              <p className='text-[11px] text-right text-gray-400'>GST included in price</p>
+            )}
           </div>
 
         </div>

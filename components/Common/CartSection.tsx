@@ -13,7 +13,7 @@ import { useConfiguration } from '@/Contexts/Configuration.context'
 import Checkout from './Checkout'
 import { mysupabase } from '@/Supabase/SupabaseConfig'
 import axios from 'axios'
-import { calculateOrderTotals, computeCouponDiscount, isTaxIncluded } from '@/lib/pricing'
+import { calculateOrderTotals, computeCouponDiscount, getCodFee, getFreeDeliveryRule, isCodEnabled, isTaxIncluded } from '@/lib/pricing'
 
 const formatPrice = (price: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -45,6 +45,10 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
     } | null>(null)
     const [couponError, setCouponError] = useState<string | null>(null)
     const [isApplying, setIsApplying] = useState(false)
+
+    // Delivery rule from the CMS (fixed charge or slabs). Magic Checkout uses the same rule through
+    // /api/magic/shipping-info, so the cart and the Razorpay popup always agree.
+    const freeDeliveryRule = useMemo(() => getFreeDeliveryRule(configuration), [configuration])
 
     const {
         totalOriginalPrice,
@@ -297,10 +301,12 @@ function CartSection({ suggestedProducts = [] }: { suggestedProducts?: any[] }) 
                             tax={taxAmount}
                             taxEnabled={configuration.tax_enabled}
                             taxIncluded={isTaxIncluded(configuration)}
+                            codEnabled={isCodEnabled(configuration)}
+                            codFee={getCodFee(configuration)}
                             taxRate={Number(configuration.tax_rate || 0)}
                             shippingEnabled={configuration.shipping_enabled}
-                            freeDeliveryEnabled={configuration.free_delivery_enabled}
-                            freeDeliveryMinAmount={Number(configuration.free_delivery_min_amount || 0)}
+                            freeDeliveryEnabled={freeDeliveryRule.enabled}
+                            freeDeliveryMinAmount={freeDeliveryRule.minAmount}
                             configuredShippingCharge={Number(configuration.shipping_charge || 0)}
                             netSubtotal={Math.max(0, finalCartTotal - (creatorDiscount > 0 ? creatorDiscount : (appliedCoupon ? appliedCoupon.discountAmount : 0)))}
                             suggestedProducts={suggestedProducts}

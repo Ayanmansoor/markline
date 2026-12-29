@@ -14,6 +14,8 @@ interface DialogOrderSummaryProps {
   taxIncluded?: boolean;
   shippingEnabled?: boolean;
   shippingCharge?: number;
+  /** Cash on Delivery fee, shown when above 0 */
+  codFee?: number;
   totalPayable: number;
 }
 
@@ -30,6 +32,7 @@ export function DialogOrderSummary({
   taxIncluded = false,
   shippingEnabled = true,
   shippingCharge = 0,
+  codFee = 0,
   totalPayable,
 }: DialogOrderSummaryProps) {
   return (
@@ -53,7 +56,7 @@ export function DialogOrderSummary({
         </div>
       )}
 
-      {taxEnabled && taxAmount > 0 && (
+      {taxEnabled && !taxIncluded && taxAmount > 0 && (
         <div className="flex justify-between items-center text-gray-600">
           <span>{getTaxLabel(taxRate, taxIncluded)}</span>
           <span className="font-semibold text-gray-900">{taxIncluded ? "" : "+"}{fmt(taxAmount)}</span>
@@ -75,10 +78,20 @@ export function DialogOrderSummary({
         </div>
       )}
 
+      {codFee > 0 && (
+        <div className="flex justify-between items-center text-gray-600">
+          <span>COD Fee</span>
+          <span className="font-semibold text-gray-900">+{fmt(codFee)}</span>
+        </div>
+      )}
+
       <div className="border-t border-gray-200 pt-1.5 flex justify-between items-center font-bold text-gray-900">
         <span>Total Payable</span>
         <span>{fmt(totalPayable)}</span>
       </div>
+      {taxEnabled && taxIncluded && (
+        <p className="text-[11px] text-right text-gray-400">GST included in price</p>
+      )}
     </div>
   );
 }

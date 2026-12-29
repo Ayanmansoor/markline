@@ -72,7 +72,7 @@ function CheckoutAddressSelect({
         }
     }, [userAddress]);
 
-    const { totalAmount, subtotalAmount, totalDiscountAmount, activeCouponCode, activeCouponDiscount, onlineDiscountAmount, shippingAmount, taxAmount, cartWithPrices } = useMemo(() => {
+    const { totalAmount, subtotalAmount, totalDiscountAmount, activeCouponCode, activeCouponDiscount, onlineDiscountAmount, shippingAmount, codFeeAmount, taxAmount, cartWithPrices } = useMemo(() => {
         const baseTotals = calculateOrderTotals(cartItems, null, configuration);
         const creatorAmt = creatorOffer?.valid
             ? computeCouponDiscount(baseTotals.subtotal, creatorOffer)
@@ -110,6 +110,7 @@ function CheckoutAddressSelect({
             activeCouponDiscount: creatorAmt > 0 ? creatorAmt : (appliedCoupon ? appliedCoupon.discountAmount : 0),
             onlineDiscountAmount: totals.onlinePaymentDiscount,
             shippingAmount: totals.shipping,
+            codFeeAmount: totals.codFee,
             taxAmount: totals.tax,
             cartWithPrices: processed
         };
@@ -360,6 +361,7 @@ function CheckoutAddressSelect({
                                 taxIncluded={isTaxIncluded(configuration)}
                                 shippingEnabled={Boolean(configuration.shipping_enabled)}
                                 shippingCharge={shippingAmount}
+                                codFee={codFeeAmount}
                                 totalPayable={totalAmount}
                             />
                         )}

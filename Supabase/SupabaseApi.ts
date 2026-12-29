@@ -464,6 +464,8 @@ async function getCurrentUserOrders(userId: string) {
           )
         `)
         .eq("user_id", userId)
+        // Unfinished Magic Checkout drafts (popup closed without paying) are not orders yet
+        .or("payment_method.is.null,payment_method.neq.MAGIC")
         .order("created_at", { ascending: false }),
       mysupabase
         .from("address")

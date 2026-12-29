@@ -18,6 +18,109 @@ export interface PricingConfiguration {
   tax_enabled?: boolean;
   tax_rate?: number;
   prices_include_tax?: boolean;
+  /** Used when shipping_charge_mode = SLABS. Sorted by up_to; above the last up_to delivery is free. */
+  shipping_slabs?: ShippingSlab[] | null;
+  /** Cash on Delivery offered. Missing = true (older rows). */
+  cod_enabled?: boolean | null;
+  /** Extra fee in rupees for Cash on Delivery orders. */
+  cod_charge?: number | null;
+}
+
+/** One delivery slab: order value up to `up_to` rupees costs `charge`. up_to null = "and above". */
+export interface ShippingSlab {
+  up_to: number | null;
+  charge: number;
+}
+
+/** Valid slabs only, sorted by up_to (null last). Bad entries are dropped. */
+export function normalizeShippingSlabs(raw: unknown): ShippingSlab[] {
+  if (!Array.isArray(raw)) return [];
+  const slabs = raw
+    .map((s: any) => ({
+      up_to: s?.up_to === null || s?.up_to === undefined || s?.up_to === "" ? null : Number(s.up_to),
+      charge: Number(s?.charge),
+    }))
+    .filter((s) => Number.isFinite(s.charge) && s.charge >= 0 && (s.up_to === null || (Number.isFinite(s.up_to) && s.up_to > 0)));
+  slabs.sort((a, b) => (a.up_to === null ? 1 : b.up_to === null ? -1 : a.up_to - b.up_to));
+  // Only one "and above" slab, and it must be last
+  const firstOpen = slabs.findIndex((s) => s.up_to === null);
+  return firstOpen === -1 ? slabs : slabs.slice(0, firstOpen + 1);
+}
+
+/** Delivery charge for an order value under the slab rule. Above the last slab: free. */
+export function slabShippingCharge(amount: number, slabs: ShippingSlab[]): number {
+  for (const slab of slabs) {
+    if (slab.up_to === null || amount <= slab.up_to) return Math.max(0, slab.charge);
+  }
+  return 0;
+}
+
+/** The smallest order value that makes delivery free under the slab rule, or null if it never is. */
+export function slabFreeDeliveryFrom(slabs: ShippingSlab[]): number | null {
+  if (slabs.length === 0) return null;
+  const last = slabs[slabs.length - 1];
+  if (last.up_to === null) return null;
+  return last.up_to + 0.01;
+}
+
+/** Free-delivery rule for display: is there one, and from which order value. Works for both modes. */
+export function getFreeDeliveryRule(config?: PricingConfiguration | null): { enabled: boolean; minAmount: number } {
+  const { freeDeliveryEnabled, freeDeliveryMinAmount, shippingEnabled } = calculateShippingAndTax(1, config);
+  return { enabled: shippingEnabled && freeDeliveryEnabled, minAmount: freeDeliveryMinAmount };
+}
+
+/**
+ * The delivery rule as rows for display (shipping policy, badges), for either mode.
+ * e.g. [{ label: "Orders up to ₹1,200", fee: 79 }, { label: "Orders above ₹2,000", fee: 0 }]
+ */
+export function getDeliveryRuleRows(config?: PricingConfiguration | null): { label: string; fee: number }[] {
+  const inr = (n: number) => `₹${Number(n).toLocaleString("en-IN")}`;
+  if (!config?.shipping_enabled) return [{ label: "All orders", fee: 0 }];
+  const slabs = String(config.shipping_charge_mode || "").toUpperCase() === "SLABS" ? normalizeShippingSlabs(config.shipping_slabs) : [];
+  if (slabs.length > 0) {
+    const rows: { label: string; fee: number }[] = [];
+    let from: number | null = null;
+    for (const slab of slabs) {
+      if (slab.up_to === null) {
+        rows.push({ label: from === null ? "All orders" : `Orders above ${inr(from)}`, fee: slab.charge });
+      } else {
+        rows.push({ label: from === null ? `Orders up to ${inr(slab.up_to)}` : `Orders above ${inr(from)} up to ${inr(slab.up_to)}`, fee: slab.charge });
+      }
+      from = slab.up_to;
+    }
+    if (from !== null) rows.push({ label: `Orders above ${inr(from)}`, fee: 0 });
+    return rows;
+  }
+  const charge = Number(config.shipping_charge || 0);
+  const min = Number(config.free_delivery_min_amount || 0);
+  if (config.free_delivery_enabled && min > 0) {
+    return [
+      { label: `Orders below ${inr(min)}`, fee: charge },
+      { label: `Orders ${inr(min)} and above`, fee: 0 },
+    ];
+  }
+  return [{ label: "All orders", fee: charge }];
+}
+
+/** One line, e.g. "₹79 up to ₹1,200 · ₹70 up to ₹2,000 · Free above ₹2,000". */
+export function describeDeliveryRule(config?: PricingConfiguration | null): string {
+  const rows = getDeliveryRuleRows(config);
+  if (rows.length === 1) return rows[0].fee === 0 ? "Free delivery on all orders" : `Delivery ₹${rows[0].fee.toLocaleString("en-IN")}`;
+  return rows
+    .map((r) => `${r.fee === 0 ? "Free" : `₹${r.fee.toLocaleString("en-IN")}`} ${r.label.replace(/^Orders /, "").toLowerCase()}`)
+    .join(" · ");
+}
+
+/** True when Cash on Delivery is offered. */
+export function isCodEnabled(config?: PricingConfiguration | null): boolean {
+  return config?.cod_enabled !== false;
+}
+
+/** COD fee in rupees (0 when COD is off or has no fee). */
+export function getCodFee(config?: PricingConfiguration | null): number {
+  if (!isCodEnabled(config)) return 0;
+  const fee = Number(config?.cod_charge || 0);
+  return Number.isFinite(fee) && fee > 0 ? Math.round(fee * 100) / 100 : 0;
 }
 
 export interface DiscountRecord {
@@ -50,6 +153,8 @@ export interface OrderTotals {
   onlinePaymentDiscount: number;
   onlinePaymentDiscountPercent: number;
   shipping: number;
+  /** COD fee, only when the payment method is COD */
+  codFee: number;
   tax: number;
   grandTotal: number;
 }
@@ -202,12 +307,18 @@ export function calculateShippingAndTax(
   );
 
   const shippingEnabled = config ? Boolean(config.shipping_enabled) : false;
-  const freeDeliveryEnabled = config ? Boolean(config.free_delivery_enabled) : false;
-  const freeDeliveryMinAmount = Number(config?.free_delivery_min_amount || 0);
+  const slabs = String(config?.shipping_charge_mode || '').toUpperCase() === 'SLABS' ? normalizeShippingSlabs(config?.shipping_slabs) : [];
+  const slabFreeFrom = slabs.length > 0 ? slabFreeDeliveryFrom(slabs) : null;
+  // For the "Add ₹X more for free delivery" bars: with slabs, free delivery starts above the last slab
+  const freeDeliveryEnabled = slabs.length > 0 ? slabFreeFrom !== null : config ? Boolean(config.free_delivery_enabled) : false;
+  const freeDeliveryMinAmount = slabs.length > 0 ? slabFreeFrom ?? 0 : Number(config?.free_delivery_min_amount || 0);
   const configuredShipping = Number(config?.shipping_charge || 0);
 
   let shipping = 0;
-  if (shippingEnabled && safeNet > 0) {
+  if (shippingEnabled && safeNet > 0 && slabs.length > 0) {
+    // Slab rule: the slab for the order value; above the last slab delivery is free
+    shipping = slabShippingCharge(freeDeliveryBase, slabs);
+  } else if (shippingEnabled && safeNet > 0) {
     if (freeDeliveryEnabled && freeDeliveryBase >= freeDeliveryMinAmount) {
       shipping = 0;
     } else {
@@ -234,32 +345,21 @@ export function calculateShippingAndTax(
  * Returns the best active ONLINE_PAYMENT discount eligible for product card / detail display.
  */
 export function getProductCardOnlineDiscount(
-  discounts: DiscountRecord[] = []
+  _discounts: DiscountRecord[] = []
 ): DiscountRecord | null {
-  if (!Array.isArray(discounts)) return null;
-  const eligible = discounts.filter((d) => {
-    if (!isPromoActive(d)) return false;
-    if (String(d.discount_type || '').toUpperCase() !== 'ONLINE_PAYMENT') return false;
-    if (d.show_on_product_card !== true) return false;
-    const pm = String(d.payment_method || 'ONLINE').toUpperCase();
-    return pm === 'ONLINE' || pm === 'RAZORPAY' || pm === 'ALL';
-  });
-  if (eligible.length === 0) return null;
-  return eligible.sort((a, b) => Number(b.discount_persent || 0) - Number(a.discount_persent || 0))[0];
+  // Online-payment discounts were removed on 2026-12-25 (see getOnlinePaymentFlatDiscount):
+  // no "extra % off on online payment" badge on product cards or pages.
+  return null;
 }
 
 /**
- * Flat online-payment discount tiers based on net order amount:
- * - Below ₹800: ₹20 flat off
- * - ₹800 to ₹1,999 (up to ₹1,200+): ₹30 flat off
- * - ₹2,000 and above (₹2,000–₹3,000+): ₹100 flat off
+ * Online-payment discount: REMOVED on 2026-12-25 (owner decision).
+ * It moves to Razorpay Offers (Dashboard), applied inside the Razorpay popup, so the site
+ * itself gives no extra discount for paying online. Always 0, for the server and every page.
+ * Old tiers, for reference: below ₹800 ₹20, ₹800–₹1,999 ₹30, ₹2,000+ ₹100.
  */
-export function getOnlinePaymentFlatDiscount(netAfterCoupon: number): number {
-  const safeNet = Math.max(0, netAfterCoupon);
-  if (safeNet <= 0) return 0;
-  if (safeNet < 800) return Math.min(safeNet, 20);
-  if (safeNet < 2000) return Math.min(safeNet, 30);
-  return Math.min(safeNet, 100);
+export function getOnlinePaymentFlatDiscount(_netAfterCoupon: number): number {
+  return 0;
 }
 
 /**
@@ -372,7 +472,10 @@ export function calculateOrderTotals(
     getBestOnlinePaymentDiscount(activeDiscounts, netAfterCoupon, paymentMethod, totalQty);
 
   const netAfterDiscounts = Math.max(0, netAfterCoupon - onlinePaymentDiscount);
-  const { shipping, tax, grandTotal } = calculateShippingAndTax(netAfterDiscounts, config, netAfterCoupon);
+  const { shipping, tax, grandTotal: totalBeforeCod } = calculateShippingAndTax(netAfterDiscounts, config, netAfterCoupon);
+  const method = String(paymentMethod || '').toUpperCase();
+  const codFee = method === 'COD' || method === 'CASH' ? getCodFee(config) : 0;
+  const grandTotal = Math.round(totalBeforeCod + codFee);
 
   return {
     totalMrp,
@@ -382,6 +485,7 @@ export function calculateOrderTotals(
     onlinePaymentDiscount,
     onlinePaymentDiscountPercent,
     shipping,
+    codFee,
     tax,
     grandTotal
   };

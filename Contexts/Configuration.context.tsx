@@ -12,7 +12,10 @@ export interface StoreConfiguration {
   free_delivery_enabled: boolean;
   free_delivery_min_amount: number;
   shipping_charge: number;
-  shipping_charge_mode: 'FIXED' | 'DISTANCE';
+  shipping_charge_mode: 'FIXED' | 'DISTANCE' | 'SLABS';
+  shipping_slabs?: { up_to: number | null; charge: number }[];
+  cod_enabled?: boolean;
+  cod_charge?: number;
   tax_enabled: boolean;
   tax_rate: number;
   prices_include_tax: boolean;

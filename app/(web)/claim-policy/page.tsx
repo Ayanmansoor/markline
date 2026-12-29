@@ -100,22 +100,16 @@ function page() {
             </h2>
 
             <p className="text-lg text-primary font-semibold">
-              Depending on the nature of the issue and product availability, Markline may
-              offer one of the following resolutions:
+              If your claim is approved, Markline offers the following resolution:
             </p>
 
             <ul className="list-disc list-inside mt-2">
               <li className="text-lg text-primary font-medium">
-                Replacement of the same product (preferred option)
+                Defective, damaged or wrong product: full refund of the amount you paid, processed after product inspection
               </li>
               <li className="text-lg text-primary font-medium">
-                Exchange for another product of equal value
-              </li>
-              <li className="text-lg text-primary font-medium">
-                Store credit or discount coupon
-              </li>
-              <li className="text-lg text-primary font-medium">
-                Refund of the product price only (shipping charges and taxes are non-refundable), processed after product inspection if replacement or exchange is not possible
+                Other approved returns (such as size / fit): refund after deducting the actual delivery, return pickup and payment gateway charges (GST is never deducted). See our{" "}
+                <Link href="/return-policy" className="underline">Return &amp; Refund Policy</Link>
               </li>
             </ul>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
     Dialog,
     DialogContent,
@@ -16,6 +16,11 @@ import LoginModal from '../Common/LoginModal'
 import AddUserAddressForm from '../users/AddUserAddressform'
 import { useAuth } from '@/Contexts/Auth.context'
 import { useUserAddress } from '@/Contexts/UserAddressProvider'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
+import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder'
+import { isMagicCheckoutOn, openMagicCheckout } from '@/lib/magicCheckoutClient'
 
 function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
     const [currentTab, setcurrentTab] = useState('account')
@@ -30,6 +35,66 @@ function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
     const [open, setOpen] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
 
+    // Razorpay Magic Checkout for Buy Now: address, coupon and COD are chosen in Razorpay's popup
+    const router = useRouter()
+    const { executeRecaptcha } = useGoogleReCaptcha()
+    const magicStarting = useRef(false)
+    const [magicOpening, setMagicOpening] = useState(false)
+
+    async function startMagicBuyNow() {
+        if (magicStarting.current) return
+        if (!selectedVariant?.id || !product?.selectedColor || !product?.selectedSize) {
+            toast.error("Please choose a colour and size.")
+            return
+        }
+        magicStarting.current = true
+        setMagicOpening(true)
+        const done = () => { magicStarting.current = false }
+        let recaptchaToken = ""
+        try {
+            if (executeRecaptcha) recaptchaToken = await executeRecaptcha()
+        } catch {
+            recaptchaToken = ""
+        }
+        try {
+        await openMagicCheckout({
+            // One item; the cart is not touched
+            cart: [{
+                variant: { id: selectedVariant.id, selectedColor: product.selectedColor, selectedSize: product.selectedSize },
+                quantity: product.quantity || 1,
+            }],
+            user: currentuser,
+            recaptchaToken,
+            onSuccess: async ({ orderId, confirmed }) => {
+                done()
+                await UpdateLocalstorageForOrder()
+                if (typeof window !== "undefined") {
+                    window.dispatchEvent(new Event("mkl-referral-updated"))
+                }
+                toast.success(confirmed ? "Order confirmed successfully!" : "Order received! We are confirming it now.")
+                router.push(`/user/order/${orderId}`)
+            },
+            onClose: done,
+            onError: (message) => {
+                done()
+                toast.error(message)
+            },
+        })
+        } finally {
+            // The Razorpay popup is open (or failed): stop the button spinner
+            setMagicOpening(false)
+        }
+    }
+
+    // Opens the right checkout for a logged-in customer
+    function openForUser() {
+        if (isMagicCheckoutOn()) {
+            startMagicBuyNow()
+        } else {
+            setOpen(true)
+        }
+    }
+
     useEffect(() => {
         if (currentTab === "password") {
             setOpen(false);
@@ -40,8 +105,9 @@ function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
     useEffect(() => {
         if (currentuser?.id && loginOpen) {
             setLoginOpen(false);
-            setOpen(true);
+            openForUser();
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentuser?.id, loginOpen]);
 
     function handleAddressCreated(newAddr: any) {
@@ -61,7 +127,7 @@ function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
         }
 
         if (currentuser?.id) {
-            setOpen(true);
+            openForUser();
         } else {
             setLoginOpen(true);
         }
@@ -69,8 +135,18 @@ function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
 
     return (
         <>
-            <div onClick={handleTriggerClick} className="w-full h-full">
+            <div onClick={handleTriggerClick} className="relative w-full h-full" aria-busy={magicOpening}>
                 {children}
+                {magicOpening && (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-black/55 text-white text-sm font-bold cursor-wait"
+                    >
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Opening secure checkout…</span>
+                    </div>
+                )}
             </div>
 
             {/* Login Modal */}
@@ -79,7 +155,7 @@ function BuyDailog({ children, product, selectedVariant }: newBuyDailogProps) {
                 setIsOpen={setLoginOpen}
                 onSuccess={() => {
                     setLoginOpen(false);
-                    setOpen(true);
+                    openForUser();
                 }}
             />
 

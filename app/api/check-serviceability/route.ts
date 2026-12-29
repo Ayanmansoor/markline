@@ -1,75 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mysupabase } from '@/Supabase/SupabaseConfig';
+import { getPickupPincode, getValidShiprocketToken } from '@/lib/shiprocketServiceability';
 
 const SHIPROCKET_SERVICEABILITY_URL = "https://apiv2.shiprocket.in/v1/external/courier/serviceability/";
-const DEFAULT_PICKUP_PINCODE = process.env.SHIPROCKET_PICKUP_PINCODE || "110001";
-
-// 1. In-Memory Server Cache (Optimized for Vercel warm serverless executions)
-let cachedTokenInMemory: { value: string; expiresAt: number } | null = null;
-
-/**
- * Fetches an active (non-expired) Shiprocket Bearer Token.
- * - Checks warm Serverless RAM first (0ms, 0 Database queries).
- * - Checks Supabase 'shiprocket_token' table if RAM is empty.
- * - Fallback to 'shiprocket' table.
- */
-async function getValidShiprocketToken(): Promise<string | null> {
-  // Check warm Serverless RAM cache first
-  if (cachedTokenInMemory && Date.now() < cachedTokenInMemory.expiresAt) {
-    return cachedTokenInMemory.value;
-  }
-
-  try {
-    const now = new Date().toISOString();
-
-    // 1. Check shiprocket_token table in Supabase
-    const { data: tokenData, error: tokenError } = await mysupabase
-      .from('shiprocket_token')
-      .select('token_value, expires_at')
-      .gte('expires_at', now)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!tokenError && tokenData?.token_value) {
-      const expMs = tokenData.expires_at ? new Date(tokenData.expires_at).getTime() - 60000 : Date.now() + 3600000;
-      cachedTokenInMemory = {
-        value: tokenData.token_value,
-        expiresAt: expMs,
-      };
-      return tokenData.token_value;
-    }
-
-    // 2. Fallback to legacy shiprocket table if shiprocket_token is unpopulated
-    const { data: legacyData, error: legacyError } = await mysupabase
-      .from('shiprocket')
-      .select('token_value, expires_at')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!legacyError && legacyData?.token_value) {
-      const expDate = legacyData.expires_at ? new Date(legacyData.expires_at) : null;
-      if (!expDate || expDate > new Date()) {
-        cachedTokenInMemory = {
-          value: legacyData.token_value,
-          expiresAt: expDate ? expDate.getTime() - 60000 : Date.now() + 3600000,
-        };
-        return legacyData.token_value;
-      }
-    }
-
-    return null;
-  } catch (err) {
-    console.error("Error reading Shiprocket token from database:", err);
-    return null;
-  }
-}
+// Shared with the Magic Checkout shipping URL: token from the database, pickup pincode from
+// SHIPROCKET_PICKUP_PINCODE or the CMS default warehouse (before: hard-coded 110001 when the env was unset).
 
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const delivery_postcode = searchParams.get("delivery_postcode") || searchParams.get("pincode");
-  const pickup_postcode = searchParams.get("pickup_postcode") || DEFAULT_PICKUP_PINCODE;
+  const pickup_postcode = searchParams.get("pickup_postcode") || (await getPickupPincode()) || "110001";
   const weight = searchParams.get("weight") || "0.5";
   const cod = searchParams.get("cod") || "1";
 

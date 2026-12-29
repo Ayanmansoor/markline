@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
     Dialog,
     DialogContent,
@@ -19,6 +19,11 @@ import AddUserAddressForm from '../users/AddUserAddressform'
 import { PaymentMethodOption } from './PaymentMethodSelector'
 import { CompleteProfileDialog } from './CompleteProfileDialog'
 import { hasUserPhone } from '@/lib/profile'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { useGoogleReCaptcha } from '@/components/Common/LazyReCaptcha'
+import UpdateLocalstorageForOrder from '@/lib/UpdateLocalStorageForOrder'
+import { isMagicCheckoutOn, openMagicCheckout } from '@/lib/magicCheckoutClient'
 
 interface CheckOutButtonProps {
     children: React.ReactNode;
@@ -36,7 +41,13 @@ function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razor
     const { user: currentuser, loading: isAuthLoading } = useAuth()
     const { addresses: Useraddress, loading: isAddressLoading, addAddress } = useUserAddress()
 
-    const { cart } = useCartContext()
+    const { cart, clearCart } = useCartContext()
+    const router = useRouter()
+    const { executeRecaptcha } = useGoogleReCaptcha()
+    const [magicBusy, setMagicBusy] = useState(false)
+    const [magicOpening, setMagicOpening] = useState(false)
+    // A ref, not state: two callers in the same tick (login effect + login modal) must not both start
+    const magicStarting = useRef(false)
     const [open, setOpen] = useState(false)
     const [loginOpen, setLoginOpen] = useState(false)
     const [profileDialogOpen, setProfileDialogOpen] = useState(false)
@@ -51,13 +62,73 @@ function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razor
     useEffect(() => {
         if (currentuser?.id && loginOpen) {
             setLoginOpen(false);
-            if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
-                setProfileDialogOpen(true);
-            } else {
-                setOpen(true);
-            }
+            openCheckoutForUser();
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentuser?.id, loginOpen, initialPaymentMethod]);
+
+    // Razorpay Magic Checkout: address, coupon, shipping and COD are chosen inside Razorpay's popup
+    const magicOn = isMagicCheckoutOn()
+
+    async function startMagicCheckout() {
+        if (magicStarting.current) return
+        if (!cart || cart.length === 0) {
+            toast.error("Your cart is empty.")
+            return
+        }
+        magicStarting.current = true
+        setMagicBusy(true)
+        setMagicOpening(true)
+        const done = () => {
+            magicStarting.current = false
+            setMagicBusy(false)
+        }
+        let recaptchaToken = ""
+        try {
+            if (executeRecaptcha) recaptchaToken = await executeRecaptcha()
+        } catch {
+            recaptchaToken = ""
+        }
+        try {
+        await openMagicCheckout({
+            cart,
+            user: currentuser,
+            couponCode: appliedCoupon?.code || null,
+            recaptchaToken,
+            onSuccess: async ({ orderId, confirmed }) => {
+                done()
+                await UpdateLocalstorageForOrder()
+                clearCart()
+                if (typeof window !== "undefined") {
+                    window.dispatchEvent(new Event("mkl-referral-updated"))
+                }
+                toast.success(confirmed ? "Order confirmed successfully!" : "Order received! We are confirming it now.")
+                router.push(`/user/order/${orderId}`)
+            },
+            onClose: done,
+            onError: (message) => {
+                done()
+                toast.error(message)
+            },
+        })
+        } finally {
+            // The Razorpay popup is open (or failed): stop the button spinner
+            setMagicOpening(false)
+        }
+    }
+
+    // Opens the right checkout for a logged-in customer
+    function openCheckoutForUser() {
+        if (magicOn) {
+            startMagicCheckout()
+            return
+        }
+        if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
+            setProfileDialogOpen(true);
+        } else {
+            setOpen(true);
+        }
+    }
 
     function handleAddressCreated(newAddr: any) {
         const createdRecord = Array.isArray(newAddr?.data)
@@ -76,11 +147,7 @@ function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razor
         }
 
         if (currentuser?.id) {
-            if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
-                setProfileDialogOpen(true);
-            } else {
-                setOpen(true);
-            }
+            openCheckoutForUser();
         } else {
             setLoginOpen(true);
         }
@@ -88,8 +155,18 @@ function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razor
 
     return (
         <>
-            <div onClick={handleTriggerClick} className="w-full">
+            <div onClick={handleTriggerClick} className="relative w-full" aria-busy={magicBusy}>
                 {children}
+                {magicOpening && (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-black/55 text-white text-sm font-bold cursor-wait"
+                    >
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Opening secure checkout…</span>
+                    </div>
+                )}
             </div>
 
             {/* Login Modal */}
@@ -98,11 +175,7 @@ function CheckOutButton({ children, appliedCoupon, initialPaymentMethod = "Razor
                 setIsOpen={setLoginOpen}
                 onSuccess={() => {
                     setLoginOpen(false);
-                    if (initialPaymentMethod === "COD" && !hasUserPhone(currentuser)) {
-                        setProfileDialogOpen(true);
-                    } else {
-                        setOpen(true);
-                    }
+                    openCheckoutForUser();
                 }}
             />
 

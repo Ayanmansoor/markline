@@ -2,6 +2,7 @@ import { mergeMetadata } from "@/app/layout";
 import Link from "next/link";
 import { getStoreConfiguration } from "@/Supabase/SupabaseApi";
 import { DEFAULT_CONFIGURATION } from "@/Contexts/Configuration.context";
+import { getCodFee, getDeliveryRuleRows, isCodEnabled } from "@/lib/pricing";
 
 export const metadata = mergeMetadata({
   title: "Shipping Policy | Markline",
@@ -33,6 +34,12 @@ export default async function ShippingPolicy() {
   const freeDeliveryEnabled = Boolean(config.free_delivery_enabled);
   const freeDeliveryMinAmount = Number(config.free_delivery_min_amount || 0);
   const shippingCharge = Number(config.shipping_charge || 0);
+  // Rows for the delivery table: fixed charge or slabs, from the CMS
+  const deliveryRows = getDeliveryRuleRows(config);
+  const isSlabs = String(config.shipping_charge_mode || "").toUpperCase() === "SLABS";
+  const codOn = isCodEnabled(config);
+  const codFee = getCodFee(config);
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
   return (
     <div className="container mx-auto px-5 lg:px-10 xl:px-20 2xl:px-40 py-8 text-primary">
@@ -93,7 +100,19 @@ export default async function ShippingPolicy() {
                 </tr>
               </thead>
               <tbody>
-                {!shippingEnabled ? (
+                {isSlabs && shippingEnabled ? (
+                  deliveryRows.map((row) => (
+                    <tr key={row.label} className={row.fee === 0 ? "bg-green-50/60 font-medium" : "bg-white font-medium"}>
+                      <td className="border p-2.5">{row.label}</td>
+                      <td className="border p-2.5">
+                        Dispatched within 3 business days · Delivery in 3–5 business days after dispatch
+                      </td>
+                      <td className={row.fee === 0 ? "border p-2.5 text-green-700 font-semibold" : "border p-2.5 font-semibold"}>
+                        {row.fee === 0 ? "FREE" : inr(row.fee)}
+                      </td>
+                    </tr>
+                  ))
+                ) : !shippingEnabled ? (
                   <tr className="bg-green-50/60 font-medium">
                     <td className="border p-2.5">All Orders Across India</td>
                     <td className="border p-2.5">
@@ -141,9 +160,11 @@ export default async function ShippingPolicy() {
                     Dispatched within 3 business days · Delivery in 5–7 business days after dispatch
                   </td>
                   <td className="border p-2.5 text-amber-800">
-                    {shippingEnabled
-                      ? `₹${shippingCharge.toLocaleString("en-IN")} (or FREE above ₹${freeDeliveryMinAmount.toLocaleString("en-IN")})`
-                      : "FREE"}
+                    {!shippingEnabled
+                      ? "FREE"
+                      : isSlabs
+                        ? "Same as the order value rows above"
+                        : `₹${shippingCharge.toLocaleString("en-IN")} (or FREE above ₹${freeDeliveryMinAmount.toLocaleString("en-IN")})`}
                   </td>
                 </tr>
               </tbody>
@@ -151,7 +172,11 @@ export default async function ShippingPolicy() {
           </div>
 
           <p className="text-sm md:text-base">
-            {!shippingEnabled ? (
+            {isSlabs && shippingEnabled ? (
+              <>
+                The delivery fee depends on your order value, as shown in the table above. All applicable delivery charges are clearly shown at checkout before payment.
+              </>
+            ) : !shippingEnabled ? (
               <>
                 We currently offer <strong>Free Standard Delivery</strong> on all orders across serviceable pincodes in India.
               </>
@@ -170,6 +195,12 @@ export default async function ShippingPolicy() {
             )}
           </p>
         </section>
+
+        {codOn && codFee > 0 && (
+          <p className="text-sm md:text-base -mt-4">
+            <strong>Cash on Delivery:</strong> an extra fee of <strong>{inr(codFee)}</strong> applies to Cash on Delivery orders and is shown at checkout.
+          </p>
+        )}
 
         {/* Order Tracking */}
         <section className="space-y-4">
@@ -223,15 +254,16 @@ export default async function ShippingPolicy() {
           </ul>
         </section>
 
-        {/* Notice for Return & Exchange Policy */}
+        {/* Notice for Return & Refund Policy */}
         <section className="p-5 border rounded-lg bg-secondary space-y-2">
-          <h3 className="text-xl font-semibold">Looking for Return or Exchange details?</h3>
+          <h3 className="text-xl font-semibold">Looking for Return or Refund details?</h3>
           <p className="text-sm md:text-base">
-            Returns and exchanges are accepted within <strong>2 days of delivery</strong>{" "}
-            for defective items, wrong items, or size issues (product price only;
-            shipping &amp; tax are non-refundable). Visit our{" "}
+            Returns are accepted within <strong>2 days of delivery</strong>{" "}
+            for defective items, wrong items, or size / fit issues. For size / fit returns the actual
+            delivery, return pickup and payment gateway charges are deducted; defective or wrong items
+            get a full refund. Visit our{" "}
             <Link href="/return-policy" className="text-primary font-bold underline">
-              Return &amp; Exchange Policy
+              Return &amp; Refund Policy
             </Link>{" "}
             for full details.
           </p>

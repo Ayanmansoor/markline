@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, getCodFee, isCodEnabled } from "@/lib/pricing";
 import { getStoreConfiguration, getActiveDiscounts } from "@/Supabase/SupabaseApi";
 import { deductOrderStock } from "@/lib/razorpay";
 import { sendOrderEmails } from "@/lib/orderEmails";
@@ -222,11 +222,17 @@ export async function POST(req: NextRequest) {
             grandTotal: serverGrandTotal,
         } = calculateShippingAndTax(netAfterDiscounts, storeConfig, netAfterCoupon);
 
+        // Cash on Delivery: refused when switched off in the CMS; its fee is added to the delivery charge
+        if (isCash && !isCodEnabled(storeConfig)) {
+            return NextResponse.json({ error: "Cash on Delivery is not available right now. Please pay online." }, { status: 400 });
+        }
+        const codFee = isCash ? getCodFee(storeConfig) : 0;
+
         orderHeader.subtotal = serverSubtotal;
         orderHeader.discount_amount = serverDiscountAmount + couponDiscount + onlinePaymentDiscount;
-        orderHeader.shipping_charge = serverShippingCharge;
+        orderHeader.shipping_charge = serverShippingCharge + codFee;
         orderHeader.tax_amount = serverTaxAmount;
-        orderHeader.grand_total = serverGrandTotal;
+        orderHeader.grand_total = serverGrandTotal + codFee;
         orderHeader.coupon_code = appliedCouponCode;
 
         // 4. Insert Header into `orders` Table

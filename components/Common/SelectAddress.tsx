@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isTaxIncluded } from "@/lib/pricing";
+import { calculateVariantPrice, calculateShippingAndTax, getBestOnlinePaymentDiscount, computeCouponDiscount, isTaxIncluded, getCodFee } from "@/lib/pricing";
 import { useConfiguration } from "@/Contexts/Configuration.context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -61,10 +61,13 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
         () => getBestOnlinePaymentDiscount(discounts, netAfterCoupon, paymentMethod, qty),
         [discounts, netAfterCoupon, paymentMethod, qty]
     );
-    const { shipping: shippingCharge, tax: taxAmount, grandTotal: totalOrderAmount } = useMemo(
+    const { shipping: shippingCharge, tax: taxAmount, grandTotal: totalBeforeCod } = useMemo(
         () => calculateShippingAndTax(Math.max(0, netAfterCoupon - onlinePaymentDiscount), configuration, netAfterCoupon),
         [netAfterCoupon, onlinePaymentDiscount, configuration]
     );
+    // Same COD fee the server adds (CMS setting)
+    const codFee = paymentMethod === "COD" ? getCodFee(configuration) : 0;
+    const totalOrderAmount = totalBeforeCod + codFee;
 
     const saveBeforePayment = async () => {
         try {
@@ -325,6 +328,7 @@ function SelectOrder({ product, variant, user, setConfirm, userAddress, closeDia
                                 taxIncluded={isTaxIncluded(configuration)}
                                 shippingEnabled={Boolean(configuration.shipping_enabled)}
                                 shippingCharge={shippingCharge}
+                                codFee={codFee}
                                 totalPayable={totalOrderAmount}
                             />
                         )}

@@ -18,7 +18,7 @@ import axios from 'axios';
 import LoadRazorpay from '@/utils/loadrazorpay';
 import BuyProduct from './BuyProduct';
 import { toast } from 'sonner';
-import { RotateCcw, Shield, Truck, ExternalLink, CheckCircle2, AlertCircle, Loader2, BadgeCheck, IndianRupee, Lock, ShieldCheck, Info } from 'lucide-react';
+import { RotateCcw, Shield, Truck, ExternalLink, CheckCircle2, AlertCircle, Loader2, BadgeCheck, IndianRupee, Lock, ShieldCheck, Info, Zap } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useConfiguration } from '@/Contexts/Configuration.context';
 import { ConfettiBurst } from '../Common/ConfettiBurst';
@@ -524,7 +524,7 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                                         <span>Item Price ({qty} &times; ₹{priceDetails.finalPrice.toLocaleString('en-IN')})</span>
                                         <span className='font-semibold text-gray-900'>₹{itemSubtotal.toLocaleString('en-IN')}</span>
                                     </div>
-                                    {taxEnabled && taxAmount > 0 && (
+                                    {taxEnabled && !taxIncluded && taxAmount > 0 && (
                                         <div className='flex justify-between text-gray-600'>
                                             <span>{getTaxLabel(taxRate, taxIncluded)}</span>
                                             <span className='font-semibold text-gray-900'>{taxIncluded ? '' : '+'}₹{taxAmount.toLocaleString('en-IN')}</span>
@@ -541,9 +541,12 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                                         </div>
                                     )}
                                     <div className='border-t pt-2.5 flex justify-between text-base font-bold text-gray-900'>
-                                        <span>Total Payable (COD)</span>
+                                        <span>Total Payable</span>
                                         <span>₹{payableTotal.toLocaleString('en-IN')}</span>
                                     </div>
+                                    {taxEnabled && taxIncluded && (
+                                        <p className='text-[11px] text-right text-gray-400'>GST included in price</p>
+                                    )}
                                     {onlineDiscountPreview.amount > 0 && (
                                         <div className='space-y-1.5'>
                                             <div className='flex justify-between text-xs font-semibold text-[#006663] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2'>
@@ -810,9 +813,10 @@ function ProductAbout({ product, variant, onVariantChange, initialReviews }: Pro
                         <button
                             type='button'
                             disabled={!(selectedColor?.name && selectedSize?.size)}
-                            className='w-full h-12 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
+                            className='btn-shine w-full h-12 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
                         >
-                            <span>
+                            <span className='flex items-center gap-1.5'>
+                                <Zap className='w-4 h-4 shrink-0 fill-current' aria-hidden='true' />
                                 {onlineDiscountPreview.amount > 0
                                     ? `Buy Now & Save ₹${onlineDiscountPreview.amount} Online`
                                     : 'Buy Now'}

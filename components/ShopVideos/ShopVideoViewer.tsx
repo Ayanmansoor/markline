@@ -13,11 +13,11 @@ import { useWishlists } from '@/Contexts/wishlist'
 import { ShopVideo, getVideoProductInfo, formatINR, getVideoUrl, getVideoPoster } from './shopVideoUtils'
 
 /** White product card at the bottom of the playing video. */
-function ProductCard({ product, onClose }: { product: any; onClose: () => void }) {
+function ProductCard({ product, onClose, fullWidth }: { product: any; onClose: () => void; fullWidth: boolean }) {
     const info = getVideoProductInfo(product)
     if (!info) return null
     return (
-        <div className='w-[62%] shrink-0 snap-start rounded-lg bg-white p-2.5 shadow-lg'>
+        <div className={`${fullWidth ? 'w-full' : 'w-[85%]'} shrink-0 snap-start rounded-lg bg-white p-2.5 shadow-lg`}>
             <div className='flex items-start gap-2'>
                 {info.thumbnail && (
                     <img src={info.thumbnail} alt={info.name} width={36} height={36} className='h-9 w-9 shrink-0 rounded object-cover bg-gray-100' />
@@ -207,7 +207,7 @@ function ViewerSlide({ video, isActive, isNear, muted, setMuted, onClose }: Slid
                     {products.length > 0 && (
                         <div className='absolute inset-x-0 bottom-3 flex snap-x gap-2.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
                             {products.map((p, i) => (
-                                <ProductCard key={p?.id ?? i} product={p} onClose={onClose} />
+                                <ProductCard key={p?.id ?? i} product={p} onClose={onClose} fullWidth={products.length === 1} />
                             ))}
                         </div>
                     )}

@@ -470,7 +470,7 @@ const GenderPage: React.FC<GenderPageProps> = ({
               <li>Stylish yet wearable for daily to special occasions</li>
               <li>Quality craftsmanship and reliable build</li>
               <li>Designed considering Indian comfort needs</li>
-              <li>Free Shipping + Easy Exchange Policy</li>
+              <li>Easy 2-Day Return Policy</li>
             </ul>
           </section>
 

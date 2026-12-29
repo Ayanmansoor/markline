@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CheckOutButton from './CheckoutButton';
-import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles, Gift, AlertCircle } from 'lucide-react';
+import { isMagicCheckoutOn } from '@/lib/magicCheckoutClient';
+import { CreditCard, Tag, Banknote, Loader2, Truck, CheckCircle2, Plus, Sparkles, Gift, Zap } from 'lucide-react';
 import type { ActiveCreatorOffer } from '@/lib/referrals';
 import { useCartContext, newCartItem } from '@/Contexts/Cart.context';
 import { calculateVariantPrice, getTaxLabel } from '@/lib/pricing';
@@ -12,6 +13,7 @@ import { toast } from 'sonner';
 
 interface CheckoutProps {
     totalPrice: number;
+    /** @deprecated online-payment discount removed; ignored */
     onlineTotalPrice?: number;
     totalMrp: number;
     totaldiscount: number;
@@ -24,6 +26,10 @@ interface CheckoutProps {
     tax?: number;
     taxEnabled?: boolean;
     taxIncluded?: boolean;
+    /** Cash on Delivery offered (CMS setting) */
+    codEnabled?: boolean;
+    /** Extra fee for Cash on Delivery, rupees */
+    codFee?: number;
     taxRate?: number;
     shippingEnabled?: boolean;
     freeDeliveryEnabled?: boolean;
@@ -56,18 +62,17 @@ const formatPrice = (price: number) => {
 
 function Checkout({
     totalPrice,
-    onlineTotalPrice = totalPrice,
     totalMrp,
     totaldiscount,
     coupondiscount,
     creatorOffer = null,
     creatorDiscount = 0,
-    onlinePaymentDiscount = 0,
-    onlinePaymentDiscountPercent = 0,
     shipping = 0,
     tax = 0,
     taxEnabled = false,
     taxIncluded = false,
+    codEnabled = true,
+    codFee = 0,
     taxRate = 0,
     shippingEnabled = true,
     freeDeliveryEnabled = true,
@@ -85,7 +90,8 @@ function Checkout({
 }: CheckoutProps) {
     const { cart, addToCart } = useCartContext();
     const [confettiTrigger, setConfettiTrigger] = useState(0);
-    const [showOnlineTierTable, setShowOnlineTierTable] = useState(false);
+    // Razorpay Magic Checkout: one Checkout button, payment method chosen in the popup
+    const magicCheckout = isMagicCheckoutOn();
     const prevUnlockedRef = useRef<boolean | null>(null);
 
     const isFreeDeliveryUnlocked = Boolean(
@@ -321,7 +327,8 @@ function Checkout({
                                 </div>
                             )}
 
-                            {taxEnabled && tax > 0 && (
+                            {/* GST included in the price is not shown as an amount (it confused customers); a note sits under the Checkout button instead */}
+                            {taxEnabled && !taxIncluded && tax > 0 && (
                                 <div className="flex justify-between items-center group">
                                     <span className="text-sm font-medium text-gray-500 group-hover:text-primary transition-colors">
                                         {getTaxLabel(taxRate, taxIncluded)}
@@ -379,59 +386,6 @@ function Checkout({
                                             </p>
                                         </div>
                                     )}
-                                    {netSubtotal > 0 && (() => {
-                                        const nextTarget = netSubtotal < 800 ? 800 : netSubtotal < 2000 ? 2000 : null;
-                                        const nextReward = netSubtotal < 800 ? 30 : netSubtotal < 2000 ? 100 : null;
-                                        const remaining = nextTarget ? Math.ceil(nextTarget - netSubtotal) : 0;
-                                        const progress = nextTarget
-                                            ? Math.min(100, Math.max(10, Math.round((netSubtotal / nextTarget) * 100)))
-                                            : 100;
-
-                                        return (
-                                            <div className="mt-1 rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2 text-xs text-[#004d4a]">
-                                                        <Sparkles className="w-4 h-4 text-[#006663] shrink-0" />
-                                                        {nextTarget && nextReward ? (
-                                                            <span>
-                                                                Add <strong className="font-extrabold text-[#006663]">{formatPrice(remaining)}</strong> more &amp; Pay Online for <strong className="font-extrabold text-[#006663]">₹{nextReward} flat off</strong>
-                                                            </span>
-                                                        ) : (
-                                                            <span className="font-bold text-[#006663]">
-                                                                Max Online Savings Unlocked! Save ₹100 flat on Pay Online
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div className="flex items-center gap-2 shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setShowOnlineTierTable((prev) => !prev)}
-                                                            aria-label="Toggle online discount tier table"
-                                                            className="inline-flex items-center justify-center text-[#006663] hover:text-[#004d4a] transition-colors cursor-pointer"
-                                                        >
-                                                            <AlertCircle className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        {nextTarget && (
-                                                            <Link
-                                                                href="/products"
-                                                                className="text-[11px] font-bold text-[#006663] underline underline-offset-2 hover:text-black"
-                                                            >
-                                                                Browse
-                                                            </Link>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                {nextTarget && (
-                                                    <div className="w-full h-1.5 bg-teal-200/70 rounded-full overflow-hidden">
-                                                        <div
-                                                            className="h-full bg-[#006663] rounded-full transition-all duration-500"
-                                                            style={{ width: `${progress}%` }}
-                                                        />
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
                                     {quickAddProduct && (() => {
                                         const qVariant = quickAddProduct.product_variants?.[0];
                                         const qPrice = calculateVariantPrice(qVariant, qVariant?.discounts).finalPrice;
@@ -473,96 +427,61 @@ function Checkout({
 
 
 
-                        {/* Totals: one per payment method, each equal to what checkout charges */}
+                        {/* Total: the same for every payment method (no online-payment discount) */}
                         <div className="flex flex-col gap-3 pt-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-sm font-bold text-primary">Cash on Delivery Total</span>
-                                <span className="text-lg font-bold text-primary tracking-tight">{formatPrice(totalPrice)}</span>
-                            </div>
-                            {onlinePaymentDiscount > 0 && (
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center group">
-                                        <span className="text-sm font-medium text-[#006663] inline-flex items-center gap-1.5">
-                                            <span>Online Payment Offer {onlinePaymentDiscountPercent > 0 ? `(${onlinePaymentDiscountPercent}%)` : ''}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowOnlineTierTable((prev) => !prev)}
-                                                aria-label="View online payment flat discount tiers"
-                                                aria-expanded={showOnlineTierTable}
-                                                className="inline-flex items-center justify-center text-[#006663]/80 hover:text-[#004d4a] transition-colors cursor-pointer"
-                                            >
-                                                <AlertCircle className="w-3.5 h-3.5" />
-                                            </button>
-                                        </span>
-                                        <span className="text-sm font-bold text-[#006663]">-{formatPrice(onlinePaymentDiscount)}</span>
-                                    </div>
-                                    {showOnlineTierTable && (
-                                        <div className="rounded-xl border border-teal-200 bg-white overflow-hidden text-xs">
-                                            <table className="w-full text-left border-collapse">
-                                                <thead>
-                                                    <tr className="bg-teal-50/80 text-[#004d4a] border-b border-teal-200/80">
-                                                        <th className="py-1.5 px-3 font-semibold">Order Value</th>
-                                                        <th className="py-1.5 px-3 font-semibold text-right">Pay Online Off</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-gray-100">
-                                                    {[
-                                                        { label: 'Below ₹800', off: '₹20 flat off', active: netSubtotal < 800 },
-                                                        { label: '₹800 – ₹1,999', off: '₹30 flat off', active: netSubtotal >= 800 && netSubtotal < 2000 },
-                                                        { label: '₹2,000 & above', off: '₹100 flat off', active: netSubtotal >= 2000 },
-                                                    ].map((row) => (
-                                                        <tr
-                                                            key={row.label}
-                                                            className={row.active ? 'bg-teal-50/70 text-[#006663] font-semibold' : 'text-gray-600'}
-                                                        >
-                                                            <td className="py-1.5 px-3">
-                                                                {row.label}
-                                                                {row.active && (
-                                                                    <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#006663]">
-                                                                        (Current)
-                                                                    </span>
-                                                                )}
-                                                            </td>
-                                                            <td className="py-1.5 px-3 text-right">{row.off}</td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                            <div className="flex justify-between items-center">
-                                <span className="text-lg font-bold text-primary tracking-tight">Pay Online Total</span>
+                                <span className="text-lg font-bold text-primary tracking-tight">Total</span>
                                 <div className='flex flex-col items-end'>
-                                    <span className="text-2xl font-black text-primary tracking-tighter">{formatPrice(onlineTotalPrice)}</span>
-                                    <p className='text-[10px] font-bold text-gray-400  tracking-widest mt-1'>Inclusive of all taxes</p>
-                                </div>
+                                    <span className="text-2xl font-black text-primary tracking-tighter">{formatPrice(totalPrice)}</span>
+                                                                    </div>
                             </div>
                         </div>
 
-                        {/* Action Buttons (Side by Side: Cash on Delivery & Pay Online) */}
+                        {/* Action Buttons. With Magic Checkout, COD or online is chosen inside the Razorpay popup, so there is one button. */}
+                        {magicCheckout ? (
+                            <div className="mt-6">
+                                <CheckOutButton appliedCoupon={appliedCoupon} initialPaymentMethod="Razorpay">
+                                    <button
+                                        type="button"
+                                        className="btn-shine w-full h-13 py-3 px-3 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] text-white text-sm font-bold transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 cursor-pointer"
+                                    >
+                                        <span className="flex items-center gap-1.5 truncate"><Zap className="w-4 h-4 shrink-0 fill-current" aria-hidden="true" />Checkout</span>
+                                        <span className="flex items-center -space-x-1.5 shrink-0">
+                                            <img src="/phone-pay.jpg" alt="PhonePe" className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white" />
+                                            <img src="/google-pay.webp" alt="Google Pay" className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white" />
+                                            <img src="/pytm.png" alt="Paytm" className="w-5 h-5 rounded-full object-cover bg-white ring-1 ring-white" />
+                                        </span>
+                                    </button>
+                                </CheckOutButton>
+                                <p className="mt-2 text-[11px] text-center text-gray-500">
+                                    {codEnabled
+                                        ? `UPI, cards, netbanking or Cash on Delivery${codFee > 0 ? ` (+${formatPrice(codFee)} COD fee)` : ''}`
+                                        : 'UPI, cards or netbanking'}
+                                </p>
+                                {taxEnabled && taxIncluded && (
+                                    <p className="mt-1 text-[11px] text-center text-gray-400">GST included in price</p>
+                                )}
+                            </div>
+                        ) : (
                         <div className="mt-6 flex flex-col-reverse gap-2.5">
+                            {codEnabled && (
                             <CheckOutButton appliedCoupon={appliedCoupon} initialPaymentMethod="COD">
                                 <button
                                     type="button"
                                     className="w-full h-13 py-3 px-3 rounded-xl border-2 border-black bg-white text-black text-xs sm:text-sm font-bold hover:bg-gray-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Banknote className="w-4 h-4 shrink-0" />
-                                    <span className="truncate">Cash on Delivery</span>
+                                    <span className="truncate">Cash on Delivery{codFee > 0 ? ` (+${formatPrice(codFee)})` : ''}</span>
                                 </button>
                             </CheckOutButton>
+                            )}
 
                             <CheckOutButton appliedCoupon={appliedCoupon} initialPaymentMethod="Razorpay">
                                 <button
                                     type="button"
-                                    className="w-full h-13 py-3 px-3 rounded-xl bg-[#006663] hover:bg-[#00524f] text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                                    className="btn-shine w-full h-13 py-3 px-3 rounded-xl bg-gradient-to-r from-[#007d79] via-[#006663] to-[#005957] hover:opacity-95 text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer"
                                 >
-                                    <span className="truncate">
-                                        {onlinePaymentDiscount > 0
-                                            ? `Pay Online & Save ${formatPrice(onlinePaymentDiscount)}`
-                                            : "Pay Online"}
-                                    </span>
+                                    <span className="truncate">Pay Online</span>
                                     <span className="flex items-center -space-x-1.5 shrink-0">
                                         <img
                                             src="/phone-pay.jpg"
@@ -582,7 +501,11 @@ function Checkout({
                                     </span>
                                 </button>
                             </CheckOutButton>
+                            {taxEnabled && taxIncluded && (
+                                <p className="order-first text-[11px] text-center text-gray-400">GST included in price</p>
+                            )}
                         </div>
+                        )}
 
                         {/* Trust Indicators */}
                         <div className="mt-6 pt-6 border-t border-gray-50 flex flex-col gap-4">

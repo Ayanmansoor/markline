@@ -164,3 +164,35 @@ body {
 .fancybox__slide {
   background-color: white !important;
 }
+/* Buy Now / Checkout buttons: a light sweep across the button */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  transform: translateX(-160%) skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: btn-shine-sweep 2.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+.btn-shine > * {
+  position: relative;
+  z-index: 2;
+}
+.btn-shine:disabled::after {
+  animation: none;
+  opacity: 0;
+}
+@keyframes btn-shine-sweep {
+  0% { transform: translateX(-160%) skewX(-20deg); }
+  55%, 100% { transform: translateX(330%) skewX(-20deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-shine::after { animation: none; opacity: 0; }
+}
