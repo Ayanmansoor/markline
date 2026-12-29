@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { calculateShippingAndTax, getCodFee, isCodEnabled } from "@/lib/pricing";
 import { getStoreConfiguration } from "@/Supabase/SupabaseApi";
@@ -20,8 +21,22 @@ const MAX_SHIPROCKET_CHECKS = 10;
  *   but COD is turned off, so no sale is lost and no unreachable COD order is placed.
  * - Unknown order or a non-Indian / invalid pincode: not serviceable (never free delivery by mistake).
  *
+ * Test mode (scripts/check-magic-shipping.mjs): a request with header x-magic-test-token equal to
+ * MAGIC_SHIPPING_TEST_TOKEN (at least 16 characters) and a body field test_subtotal (rupees) gets the
+ * real answer for that item total, without an order and even while Magic Checkout is switched off.
+ *
  * Plan: docs/plans/razorpay-magic-checkout.md (step 2)
  */
+
+/** True when the request carries the shipping test token. */
+function isTestRequest(req: NextRequest): boolean {
+  const expected = process.env.MAGIC_SHIPPING_TEST_TOKEN || "";
+  const sent = req.headers.get("x-magic-test-token") || "";
+  if (expected.length < 16 || !sent) return false;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 type InAddress = { id?: unknown; zipcode?: unknown; state_code?: unknown; country?: unknown };
 
@@ -50,18 +65,28 @@ function notServiceable(addr: InAddress) {
 async function handle(req: NextRequest) {
   let addresses: InAddress[] = [];
   try {
-    if (!isMagicCheckoutEnabled()) {
+    const isTest = isTestRequest(req);
+    if (!isMagicCheckoutEnabled() && !isTest) {
       return NextResponse.json({ addresses: [] }, { status: 404 });
     }
     // Optional: only checked when RAZORPAY_MAGIC_SHIPPING_SECRET is set
-    if (!hasMagicSecret(req, process.env.RAZORPAY_MAGIC_SHIPPING_SECRET, "shipping-info")) {
+    if (!isTest && !hasMagicSecret(req, process.env.RAZORPAY_MAGIC_SHIPPING_SECRET, "shipping-info")) {
       return NextResponse.json({ addresses: [] }, { status: 401 });
     }
 
     const body = await readMagicBody(req);
     addresses = Array.isArray(body.addresses) ? body.addresses.slice(0, 50) : [];
 
-    const draft = await loadMagicDraft(body);
+    let draft: { subtotal: number } | null;
+    if (isTest) {
+      const testSubtotal = Number(body.test_subtotal);
+      if (!Number.isFinite(testSubtotal) || testSubtotal < 0 || testSubtotal > 10_000_000) {
+        return NextResponse.json({ error: "test_subtotal must be a number of rupees" }, { status: 400 });
+      }
+      draft = { subtotal: testSubtotal };
+    } else {
+      draft = await loadMagicDraft(body);
+    }
     if (!draft) {
       console.warn(`[Magic] shipping-info: no open draft for order_id ${String(body.order_id ?? "").slice(0, 40)}`);
       return NextResponse.json({ addresses: addresses.map(notServiceable) }, { status: 200 });
@@ -121,7 +146,7 @@ async function handle(req: NextRequest) {
 
     // One line per call, so we can see that Razorpay really uses this URL and what it was told
     console.log(
-      `[Magic] shipping-info called: order ${String(body.order_id ?? "").slice(0, 40)}, items ₹${draft.subtotal}, ` +
+      `[Magic] shipping-info ${isTest ? "TEST" : "called"}: order ${String(body.order_id ?? "").slice(0, 40)}, items ₹${draft.subtotal}, ` +
       `sent delivery ₹${shippingPaise / 100}, ` +
       result
         .map(a => {
@@ -130,7 +155,7 @@ async function handle(req: NextRequest) {
         })
         .join("; ")
     );
-    return NextResponse.json({ addresses: result }, { status: 200 });
+    return NextResponse.json({ addresses: result }, { status: 200, headers: isTest ? { "x-magic-test": "1" } : undefined });
   } catch (error) {
     console.error("[Magic] shipping-info failed:", error);
     return NextResponse.json({ addresses: addresses.map(notServiceable) }, { status: 200 });
