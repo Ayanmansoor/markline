@@ -331,7 +331,7 @@ function CategoryL2page({
             <GridRroduct
               data={filterProducts ? filterProducts : products}
               url={"product"}
-              css=" grid-cols-2 md:grid-cols-3  xl:grid-cols-4 2xl:grid-cols-5 bg-gray-50  gap-2 lg:gap-3"
+              css=" grid-cols-2 md:grid-cols-3  xl:grid-cols-4 bg-gray-50  gap-2 lg:gap-3"
               productsCardCss="  h-[250px] object-cover  sm:h-[350px] md:h-[350px] xl:[450px] 2xl:h-[450px] 3xl:h-[450px]"
             />
           ) : (

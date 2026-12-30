@@ -4,6 +4,7 @@ import CarouselProduct from '@/components/Product/CarouselProduct'
 import ProductAbout from '@/components/Product/ProductAbout'
 import ProductMain from '@/components/Product/ProductMain'
 import Specification from '@/components/Product/Specification'
+import ProductStory from '@/components/Product/ProductStory'
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import ProductPageSkeleton from '../Skeleton/ProductPageSkeleton'
@@ -115,6 +116,8 @@ function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }:
       </section>
       <Specification product={product} />
 
+      {product && <ProductStory story={product.story} productName={product.name} />}
+
 
       {/* <section className='w-full relative container h-auto flex flex-col  gap-5'>
 
@@ -138,7 +141,7 @@ function ProductPage({ initialProduct, initialRelatedProducts, initialReviews }:
           :
           relatedProducts.length > 0 ?
             <CategoriesSection title={"You may also like  "} url={'products/women'} urltext='products' >
-              <CarouselProduct url={'product'} product={relatedProducts} css=' sm:max-w-[500px]' productsCardCss=" h-[260px] object-cover sm:h-[450px] md:h-[450px] xl:[450px] 2xl:h-[450px] 3xl:h-[450px]" />
+              <CarouselProduct url={'product'} product={relatedProducts} css='  sm:max-w-[500px]' productsCardCss=" h-[260px] object-cover sm:h-[450px] md:h-[450px] xl:[450px] 2xl:h-[450px] 3xl:h-[450px]" />
             </CategoriesSection >
             :
             <div className="grid grid-cols-2 py-10 lg:py-20 md:grid-cols-3 lg:grid-cols-4 items-start justify-start gap-3  px-5 lg:px-10 xl:px-20 2xl:px-40   ">

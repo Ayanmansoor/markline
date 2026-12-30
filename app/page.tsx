@@ -1,4 +1,5 @@
 import HomePage from "@/components/Pages/Home.page";
+import { bannerShowsOn } from "@/lib/bannerPlacement";
 import { mergeMetadata } from "./layout";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { getShopVideos } from "@/lib/shopVideos";
@@ -96,7 +97,7 @@ export default async function Home() {
   ]);
 
   const validHomeBanners = (allHomeBanners || []).filter((b: any) => Boolean(b?.image_url));
-  const homebanners = validHomeBanners.filter((b: any) => b.is_promotion !== true);
+  const homebanners = validHomeBanners.filter((b: any) => b.is_promotion !== true && bannerShowsOn(b, "HOME"));
   const promotionalBanners = validHomeBanners.filter((b: any) => b.is_promotion === true);
 
   const activeGroupOfProductsData = groupOfProductsData

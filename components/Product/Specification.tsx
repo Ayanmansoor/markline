@@ -64,10 +64,10 @@ function Specification({ product }: ProductsDataProps) {
 
                         <AccordionContent className="px-2 text-xs sm:text-sm text-primary space-y-2">
                             <ul className="list-disc pl-4 space-y-1">
-                                <li>Return or exchange within 2 days of delivery</li>
+                                <li>Return within 2 days of delivery</li>
                                 <li>Eligible only for defective product, wrong product, or size issue</li>
                                 <li>Item must be unused with original tags &amp; packaging</li>
-                                <li>Refund processed after product inspection (product price only; shipping &amp; tax non-refundable)</li>
+                                <li>Refund after product inspection. Damaged or wrong item: full refund. Other returns: actual delivery, return pickup and payment fees are deducted. GST is never deducted.</li>
                             </ul>
                         </AccordionContent>
                     </AccordionItem>

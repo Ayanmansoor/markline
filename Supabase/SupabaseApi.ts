@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { bannerShowsOn } from "@/lib/bannerPlacement";
 import { ProductsProps, ReviewProps } from "@/types/interfaces";
 import { mysupabase } from "./SupabaseConfig";
 import axios from "axios";
@@ -203,7 +204,7 @@ async function getAllBanner() {
       console.error("Error fetching HomeBanner:", error.message);
       return [];
     }
-    return (homebanner || []).filter((b: any) => b.is_promotion !== true && Boolean(b.image_url));
+    return (homebanner || []).filter((b: any) => b.is_promotion !== true && Boolean(b.image_url) && bannerShowsOn(b, "HOME"));
   } catch (error) {
     console.error("Error in getAllBanner:", error);
     return [];
@@ -318,7 +319,7 @@ async function getBannersByCollectionId(collectionId: number | string) {
     if (error) {
       throw new Error(error.message);
     }
-    return (data || []).filter((b: any) => Boolean(b.image_url));
+    return (data || []).filter((b: any) => Boolean(b.image_url) && bannerShowsOn(b, "COLLECTION"));
   } catch (error) {
     console.error("Error fetching banners for collection:", error);
     return [];
@@ -332,12 +333,12 @@ async function getCollectionOverviewBanners() {
       .select("*, collection:collection_id(id, name, slug, gender)")
       .eq("isEnable", true)
       .not("collection_id", "is", null)
-      .limit(3);
+      .limit(50);
 
     if (error) {
       throw new Error(error.message);
     }
-    return (data || []).filter((b: any) => Boolean(b.image_url));
+    return (data || []).filter((b: any) => Boolean(b.image_url) && bannerShowsOn(b, "COLLECTION")).slice(0, 3);
   } catch (error) {
     console.error("Error fetching collection overview banners:", error);
     return [];

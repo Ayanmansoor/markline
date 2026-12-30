@@ -7,6 +7,7 @@ import { AuthProvider } from "@/Contexts/Auth.context";
 import { UserAddressProvider } from "@/Contexts/UserAddressProvider";
 import { CartProvider } from "@/Contexts/Cart.context";
 import Provider from "./Provider";
+import TabAttentionTitle from "@/components/Common/TabAttentionTitle";
 import Footer from "@/components/Common/Footer";
 import { WishlistProvider } from "@/Contexts/wishlist";
 import Subcribes from "@/components/Common/Subcribes ";
@@ -292,6 +293,7 @@ export default async function RootLayout({
                   <Footer />
                   <Toaster />
                   <FcmNotificationHandler />
+                  <TabAttentionTitle />
                   <OrderConfirmed />
                   <FloatingWhatsApp />
                   <Suspense fallback={null}>

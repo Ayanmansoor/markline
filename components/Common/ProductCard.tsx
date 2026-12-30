@@ -167,18 +167,18 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
     : "";
 
   return (
-    <div className="group relative w-full h-full flex flex-col justify-between bg-white rounded-2xl border border-gray-200/80 p-2 sm:p-2.5 shadow-xs hover:shadow-lg hover:shadow-gray-200/50 hover:-translate-y-0.5 transition-all duration-300">
-      {/* 1. Media Container: Aspect ratio 4:5 with 100% full-height image filling */}
-      <div className="relative w-full aspect-[4/5] overflow-hidden rounded-xl bg-gray-100">
+    <div className="group relative w-full h-full flex flex-col bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md hover:shadow-gray-200/60 transition-shadow duration-300">
+      {/* 1. Media: edge to edge on a light grey background */}
+      <div className="relative w-full aspect-[4/5] overflow-hidden bg-[#f1f1f1]">
         {/* Floating Wishlist Button */}
         <button
           type="button"
           onClick={toggleWishlist}
           aria-label={isInWishlist ? "Remove from wishlist" : "Add to wishlist"}
-          className="absolute top-2 right-2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/95 backdrop-blur-md border border-gray-200/80 shadow-xs flex items-center justify-center text-gray-500 hover:text-rose-600 hover:bg-white hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
+          className="absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform duration-200 cursor-pointer"
         >
           <Heart
-            className={`w-5 h-5 transition-colors duration-200 ${isInWishlist ? "fill-rose-500 text-rose-500" : "text-gray-600"
+            className={`w-4 h-4 transition-colors duration-200 ${isInWishlist ? "fill-rose-500 text-rose-500" : "text-gray-800"
               }`}
           />
         </button>
@@ -256,67 +256,32 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
       </div>
 
       {/* 2. Product Details */}
-      <div className="flex flex-col flex-grow justify-between pt-2 px-1 sm:px-1.5 gap-.8 lg:gap-1.5">
-        {/* Category & Color Swatches Row */}
-        <div className="flex items-center justify-between gap-1.5 min-h-[18px]">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-gray-500 truncate">
-            {product?.gender || "Footwear"}
-          </span>
-
-          {allColors.length > 0 && (
-            <div
-              className="flex items-center gap-1.5 shrink-0"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-            >
-              {allColors.slice(0, 4).map((color, idx) => (
-                <button
-                  key={color.name || idx}
-                  type="button"
-                  title={color.name}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleColorChange(color);
-                  }}
-                  className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full border border-gray-300 transition-all cursor-pointer ${selectedColor?.name === color.name
-                    ? "ring-2 ring-gray-950 ring-offset-1 scale-110"
-                    : "hover:scale-105"
-                    }`}
-                  style={{ backgroundColor: color.hex }}
-                />
-              ))}
-              {allColors.length > 4 && (
-                <span className="text-[10px] text-gray-500 font-medium">
-                  +{allColors.length - 4}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="flex flex-col flex-grow px-3 sm:px-4 pt-3 sm:pt-4 pb-3 sm:pb-4">
+        {/* Brand (or gender when the brand is not loaded) */}
+        <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 truncate">
+          {(product as any)?.brands?.name || product?.gender || "Footwear"}
+        </span>
 
         {/* Title */}
-        <Link href={productUrl} className="block group/title">
-          <h3 className="text-[11px] sm:text-sm lg:text-base font-semibold text-gray-900 group-hover/title:text-black line-clamp-2 leading-snug tracking-tight transition-colors pt-.5">
+        <Link href={productUrl} className="block mt-1" title={product?.name}>
+          <h3 className="text-xs sm:text-sm font-medium text-gray-900 line-clamp-2 sm:line-clamp-1 leading-snug hover:underline underline-offset-2">
             {product?.name}
           </h3>
         </Link>
 
-        {/* Highlighted Price & Bold Discount */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
+        {/* Price */}
+        <div className="flex items-center justify-between gap-2 mt-1.5">
           <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-lg sm:text-xl font-black text-gray-950 tracking-tight">
+            <span className="text-sm sm:text-[15px] font-semibold text-gray-950">
               ₹{priceDetails.finalPrice.toLocaleString("en-IN")}
             </span>
             {priceDetails.totalSavingsPercent > 0 && (
               <>
-                <span className="text-xs md:text-sm text-gray-400 line-through font-normal">
+                <span className="text-[11px] sm:text-xs text-gray-400 line-through">
                   ₹{priceDetails.mrp.toLocaleString("en-IN")}
                 </span>
-                <span className="text-xs md:text-sm font-extrabold text-red-600 tracking-tight">
-                  ({priceDetails.totalSavingsPercent.toFixed(0)}% OFF)
+                <span className="text-[11px] sm:text-xs font-semibold text-red-600">
+                  {priceDetails.totalSavingsPercent.toFixed(0)}% OFF
                 </span>
               </>
             )}
@@ -343,9 +308,47 @@ function ProductCard({ product, url = "product" }: newProductsProps) {
             */}
         </div>
         {onlineCardOffer && (
-          <p className="text-[11px] font-semibold text-[#006663] leading-tight">
+          <p className="mt-1 text-[11px] font-semibold text-[#006663] leading-tight">
             Extra {onlineCardOffer.discount_persent}% off on online payment
           </p>
+        )}
+
+        {/* Colour swatches under a thin line */}
+        {allColors.length > 0 && (
+          <div
+            className="mt-auto pt-3"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
+            <div className="border-t border-gray-200 pt-3 flex items-center gap-2">
+              {allColors.slice(0, 5).map((color, idx) => (
+                <button
+                  key={color.name || idx}
+                  type="button"
+                  title={color.name}
+                  aria-label={`Colour ${color.name}`}
+                  aria-pressed={selectedColor?.name === color.name}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleColorChange(color);
+                  }}
+                  className={`w-5 h-5 rounded-full border border-black/10 transition-shadow cursor-pointer ${selectedColor?.name === color.name
+                    ? "ring-1 ring-gray-900 ring-offset-2"
+                    : "hover:ring-1 hover:ring-gray-300 hover:ring-offset-2"
+                    }`}
+                  style={{ backgroundColor: color.hex }}
+                />
+              ))}
+              {allColors.length > 5 && (
+                <span className="text-[16px] text-gray-500 font-medium">
+                  +{allColors.length - 5}
+                </span>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

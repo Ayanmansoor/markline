@@ -74,6 +74,8 @@ export interface ProductsProps {
   keywords?: string[];
   amazon_url?: string;
   flipkart_url?: string;
+  /** Product page story from the CMS Story tab (product.story jsonb). Read with readStory(). */
+  story?: unknown;
 }
 
 export interface CartProductsProps {

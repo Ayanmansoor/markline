@@ -325,7 +325,7 @@ const Productspage: React.FC<ProductsPageProps> = ({
               <GridRroduct
                 data={filterProducts ? filterProducts : allproducts.data}
                 url={"product"}
-                css=" grid-cols-2 md:grid-cols-3  xl:grid-cols-4 2xl:grid-cols-5 bg-gray-50  gap-2 lg:gap-3"
+                css=" grid-cols-2 md:grid-cols-3  xl:grid-cols-4 bg-gray-50  gap-2 lg:gap-3"
                 productsCardCss=" h-[180px] object-cover  sm:h-[300px] md:h-[300px] xl:[300px] 2xl:h-[320px] 3xl:h-[350px]"
               />
             ) : (

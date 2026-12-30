@@ -317,7 +317,7 @@ const GenderPage: React.FC<GenderPageProps> = ({
                     : getallproductbaseongender.data
                 }
                 url={"product"}
-                css=" gap-2 grid-cols-2 md:grid-cols-3  xl:grid-cols-4 2xl:grid-cols-5 bg-gray-50 "
+                css=" gap-2 grid-cols-2 md:grid-cols-3  xl:grid-cols-4 bg-gray-50 "
                 productsCardCss=" h-[200px] object-cover  sm:h-[300px] md:h-[300px] xl:[350px] 2xl:h-[400px] 3xl:h-[400px]"
               />
             ) : (
