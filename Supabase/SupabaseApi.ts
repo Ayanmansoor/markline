@@ -863,15 +863,18 @@ async function getReviews(productId: number) {
 
     if (error) throw error;
 
-    // Map data to match ReviewProps
-    // Note: Since we can't join to auth.users directly, we'll use a placeholder for now
-    return data.map(review => ({
-      ...review,
-      user: {
-        name: "Verified Customer",
-        avatar_url: null
-      }
-    })) as unknown as ReviewProps[];
+    // Hidden in the CMS (is_published = false) are left out. Rows from before the
+    // column existed have no is_published and stay shown.
+    return (data || [])
+      .filter((review: any) => review.is_published !== false)
+      .map((review: any) => ({
+        ...review,
+        user: {
+          // Name typed in the CMS, otherwise the placeholder (auth.users cannot be joined here).
+          name: (typeof review.reviewer_name === "string" && review.reviewer_name.trim()) || "Verified Customer",
+          avatar_url: null
+        }
+      })) as unknown as ReviewProps[];
   } catch (error) {
     console.error("Error fetching reviews:", error);
     return [];
