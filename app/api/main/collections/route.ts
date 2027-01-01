@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
         const { data: collections, error } = await mysupabase
             .from("collection")
             .select("*")
-            .eq("type", searchparam);
+            .eq("type", searchparam)
+            .not("is_show", "is", false);
 
         if (error) {
             console.error("Supabase error:", error);

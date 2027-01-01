@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { bannerShowsOn } from "@/lib/bannerPlacement";
+import { bannerCollectionHidden, bannerShowsOn } from "@/lib/bannerPlacement";
 import { ProductsProps, ReviewProps } from "@/types/interfaces";
 import { mysupabase } from "./SupabaseConfig";
 import axios from "axios";
@@ -103,7 +103,8 @@ async function getAllCollectionsBaseOnType(type: string) {
   const { data: collections, error } = await mysupabase
     .from("collection")
     .select("*")
-    .eq("type", type);
+    .eq("type", type)
+    .not("is_show", "is", false);
   if (collections) {
     return collections;
   } else {
@@ -115,7 +116,8 @@ async function getAllCollectionsBaseOnTypeForSeo(type: string) {
   const { data: collections, error } = await mysupabase
     .from("collection")
     .select("*")
-    .eq("type", type);
+    .eq("type", type)
+    .not("is_show", "is", false);
   if (collections) {
     return collections;
   } else {
@@ -127,7 +129,8 @@ async function getAllCollectionsBaseOnGender(gender: string) {
   const { data: collections, error } = await mysupabase
     .from("collection")
     .select("*")
-    .eq("gender", gender.toUpperCase());
+    .eq("gender", gender.toUpperCase())
+    .not("is_show", "is", false);
   if (collections) {
     return collections;
   } else {
@@ -161,6 +164,7 @@ async function getCollectionBaseOnTypeAndOccuation(type: string, slug: string) {
     `
     )
     .eq("type", type)
+    .not("is_show", "is", false)
     .eq("slug", slug);
 
   if (error) {
@@ -183,7 +187,8 @@ async function getAllCollectionOccuation() {
       )
     `
     )
-    .eq("type", "occasion");
+    .eq("type", "occasion")
+    .not("is_show", "is", false);
 
   if (error) {
     console.error("Error fetching collections:", error);
@@ -197,14 +202,14 @@ async function getAllBanner() {
   try {
     const { data: homebanner, error } = await mysupabase
       .from("HomeBanner")
-      .select("*, collection:collection_id(id, name, slug, gender)")
+      .select("*, collection:collection_id(id, name, slug, gender, is_show)")
       .eq("isEnable", true);
 
     if (error) {
       console.error("Error fetching HomeBanner:", error.message);
       return [];
     }
-    return (homebanner || []).filter((b: any) => b.is_promotion !== true && Boolean(b.image_url) && bannerShowsOn(b, "HOME"));
+    return (homebanner || []).filter((b: any) => b.is_promotion !== true && Boolean(b.image_url) && !bannerCollectionHidden(b) && bannerShowsOn(b, "HOME"));
   } catch (error) {
     console.error("Error in getAllBanner:", error);
     return [];
@@ -252,7 +257,8 @@ async function getAllNewCollections() {
   const { data: newCollections, error } = await mysupabase
     .from("collection")
     .select("*")
-    .eq("is_new_collection", true);
+    .eq("is_new_collection", true)
+    .not("is_show", "is", false);
   if (newCollections) {
     return newCollections;
   } else {
@@ -293,14 +299,14 @@ async function getPromotionalBanners() {
   try {
     const { data, error } = await mysupabase
       .from("HomeBanner")
-      .select("*, collection:collection_id(id, name, slug, gender)")
+      .select("*, collection:collection_id(id, name, slug, gender, is_show)")
       .eq("isEnable", true)
       .eq("is_promotion", true);
 
     if (error) {
       throw new Error(error.message);
     }
-    return (data || []).filter((b: any) => Boolean(b.image_url));
+    return (data || []).filter((b: any) => Boolean(b.image_url) && !bannerCollectionHidden(b));
   } catch (error) {
     console.error("Error fetching promotional banners:", error);
     return [];
@@ -312,14 +318,14 @@ async function getBannersByCollectionId(collectionId: number | string) {
     if (!collectionId) return [];
     const { data, error } = await mysupabase
       .from("HomeBanner")
-      .select("*, collection:collection_id(id, name, slug, gender)")
+      .select("*, collection:collection_id(id, name, slug, gender, is_show)")
       .eq("isEnable", true)
       .eq("collection_id", collectionId);
 
     if (error) {
       throw new Error(error.message);
     }
-    return (data || []).filter((b: any) => Boolean(b.image_url) && bannerShowsOn(b, "COLLECTION"));
+    return (data || []).filter((b: any) => Boolean(b.image_url) && !bannerCollectionHidden(b) && bannerShowsOn(b, "COLLECTION"));
   } catch (error) {
     console.error("Error fetching banners for collection:", error);
     return [];
@@ -330,7 +336,7 @@ async function getCollectionOverviewBanners() {
   try {
     const { data, error } = await mysupabase
       .from("HomeBanner")
-      .select("*, collection:collection_id(id, name, slug, gender)")
+      .select("*, collection:collection_id(id, name, slug, gender, is_show)")
       .eq("isEnable", true)
       .not("collection_id", "is", null)
       .limit(50);
@@ -338,7 +344,7 @@ async function getCollectionOverviewBanners() {
     if (error) {
       throw new Error(error.message);
     }
-    return (data || []).filter((b: any) => Boolean(b.image_url) && bannerShowsOn(b, "COLLECTION")).slice(0, 3);
+    return (data || []).filter((b: any) => Boolean(b.image_url) && !bannerCollectionHidden(b) && bannerShowsOn(b, "COLLECTION")).slice(0, 3);
   } catch (error) {
     console.error("Error fetching collection overview banners:", error);
     return [];

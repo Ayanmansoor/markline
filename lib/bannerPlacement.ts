@@ -15,3 +15,8 @@ export function bannerShowsOn(banner: { placement?: string | null; collection_id
   if (page === "HOME") return placement === "HOME" || placement === "BOTH";
   return linked && (placement === "COLLECTION" || placement === "BOTH");
 }
+
+/** True when the banner is linked to a collection that is disabled in the CMS (is_show = false). Needs collection.is_show in the query. */
+export function bannerCollectionHidden(banner: { collection?: { is_show?: boolean | null } | null } | null | undefined): boolean {
+  return banner?.collection?.is_show === false;
+}

@@ -87,7 +87,8 @@ async function page({
     const { data: collections } = await mysupabase
         .from("collection")
         .select("*")
-        .eq("gender", gender);
+        .eq("gender", gender)
+        .not("is_show", "is", false);
 
     // 2. Fetch products for that gender server-side with pagination
     const { data: products, count } = await mysupabase

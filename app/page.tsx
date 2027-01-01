@@ -1,5 +1,5 @@
 import HomePage from "@/components/Pages/Home.page";
-import { bannerShowsOn } from "@/lib/bannerPlacement";
+import { bannerCollectionHidden, bannerShowsOn } from "@/lib/bannerPlacement";
 import { mergeMetadata } from "./layout";
 import { mysupabase } from "@/Supabase/SupabaseConfig";
 import { getShopVideos } from "@/lib/shopVideos";
@@ -66,12 +66,13 @@ export default async function Home() {
   ] = await Promise.all([
     mysupabase
       .from("HomeBanner")
-      .select("*, collection:collection_id(id, name, slug, gender)")
+      .select("*, collection:collection_id(id, name, slug, gender, is_show)")
       .eq("isEnable", true),
     mysupabase
       .from("collection")
       .select("*")
-      .eq("type", "ALL"),
+      .eq("type", "ALL")
+      .not("is_show", "is", false),
     mysupabase
       .from("group")
       .select(`
@@ -96,7 +97,7 @@ export default async function Home() {
     getShopVideos(),
   ]);
 
-  const validHomeBanners = (allHomeBanners || []).filter((b: any) => Boolean(b?.image_url));
+  const validHomeBanners = (allHomeBanners || []).filter((b: any) => Boolean(b?.image_url) && !bannerCollectionHidden(b));
   const homebanners = validHomeBanners.filter((b: any) => b.is_promotion !== true && bannerShowsOn(b, "HOME"));
   const promotionalBanners = validHomeBanners.filter((b: any) => b.is_promotion === true);
 

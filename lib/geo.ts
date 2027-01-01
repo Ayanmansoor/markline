@@ -107,6 +107,7 @@ export async function getAllActiveCollections(): Promise<GeoCollection[]> {
     const { data, error } = await mysupabase
       .from("collection")
       .select("*")
+      .not("is_show", "is", false)
       .order("name", { ascending: true });
 
     if (error || !data) {
@@ -355,6 +356,7 @@ export async function getCollectionGeoMarkdown(rawSlug: string): Promise<string 
       .from("collection")
       .select("*")
       .eq("slug", slug)
+      .not("is_show", "is", false)
       .maybeSingle();
 
     if (error || !collection) {

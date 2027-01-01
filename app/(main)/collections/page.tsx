@@ -27,7 +27,8 @@ async function page() {
   const { data: collections } = await mysupabase
     .from("collection")
     .select("*")
-    .eq("type", "ALL");
+    .eq("type", "ALL")
+    .not("is_show", "is", false);
 
   return (
     <>

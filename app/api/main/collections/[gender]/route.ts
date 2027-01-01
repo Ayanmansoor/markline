@@ -11,7 +11,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ gend
         const { data, error } = await mysupabase
             .from("collection")
             .select("*")
-            .eq("gender", gender);
+            .eq("gender", gender)
+            .not("is_show", "is", false);
 
 
 

@@ -3,13 +3,14 @@ import CategoryL2page from '@/components/Collection/CollectionPage'
 import { getAllCollectionsBaseOnGender, getaudience, getBannersByCollectionId } from '@/Supabase/SupabaseApi';
 import { mysupabase } from '@/Supabase/SupabaseConfig';
 import { AudienceProps } from '@/types/interfaces';
+import { notFound } from 'next/navigation';
 import React, { cache } from 'react'
 
 // Memoized database call to fetch collection details only once per request
 const getCollectionData = cache(async (slug: string) => {
     const { data } = await mysupabase
         .from("collection")
-        .select("id, seoTitle, seoDescription, keywords")
+        .select("id, seoTitle, seoDescription, keywords, is_show")
         .eq("slug", slug)
         .single();
     return data;
@@ -105,6 +106,9 @@ async function page({
     // 1. Fetch collection details using the memoized function (shared cache)
     const collectionData = await getCollectionData(collection);
 
+    // Disabled in the CMS: the page must not open from an old link either
+    if (collectionData?.is_show === false) notFound();
+
     let products: any[] = [];
     let count = 0;
 
@@ -129,7 +133,8 @@ async function page({
     const { data: allcollection } = await mysupabase
         .from("collection")
         .select("*")
-        .eq("gender", group.toUpperCase());
+        .eq("gender", group.toUpperCase())
+        .not("is_show", "is", false);
 
     const collectionUrl = `https://shopmarkline.in/collections/${group}/${collection}`;
     const collectionSchema = {

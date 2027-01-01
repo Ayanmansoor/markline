@@ -84,7 +84,8 @@ async function page({ params }: { params: Promise<{ occasion: string }> }) {
     const { data: allcollection } = await mysupabase
         .from("collection")
         .select("*")
-        .eq("type", "ALL");
+        .eq("type", "ALL")
+        .not("is_show", "is", false);
 
     // 2. Fetch Best Sellers server-side
     const { data: groupOfProductsData } = await mysupabase

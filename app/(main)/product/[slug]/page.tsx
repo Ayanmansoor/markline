@@ -12,6 +12,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 
   const productName = product?.name || "Product";
+  // SEO title from the CMS, used as written; otherwise built from the product name
+  const title = product?.seoTitle?.trim() || `${productName} | Buy Online in India | Markline`;
   const description = product?.seoDescription || product?.description || "Discover elegant women's accessories at Markline.";
   const imageUrl = safeJsonParse(product?.product_variants?.[0]?.image_url?.[0])?.image_url || "https://marklinefashion.com/default.jpg";
 
@@ -35,11 +37,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     ];
 
   return {
-    title: `${productName} | Buy Online in India | Markline`,
+    title,
     description,
     keywords,
     openGraph: {
-      title: `${productName} | Buy Online in India | Markline`,
+      title,
       description,
       url: `https://shopmarkline.in/product/${slug ?? ""}`,
       locale: "en_IN",
@@ -60,7 +62,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     },
     twitter: {
       card: "summary_large_image",
-      title: `${productName} | Buy Online in India | Markline`,
+      title,
       description,
       images: [imageUrl],
     },

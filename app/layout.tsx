@@ -171,7 +171,7 @@ export default async function RootLayout({
     initialAddresses,
   ] = await Promise.all([
     mysupabase.from("header").select("*"),
-    mysupabase.from("collection").select("*").eq("type", "ALL"),
+    mysupabase.from("collection").select("*").eq("type", "ALL").not("is_show", "is", false),
     mysupabase.from("configuration").select("*").limit(1).maybeSingle(),
     mysupabase.from("discounts").select("*"),
     getServerUserAddresses(),
